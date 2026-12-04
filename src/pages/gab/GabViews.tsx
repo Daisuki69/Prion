@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -13,8 +13,8 @@ import {
   Search,
   Send,
   Usb,
-  Video,
   Wallet,
+  X,
   Zap,
 } from 'lucide-react';
 import { SpywareVideoFeed } from '../../components/SpywareVideoFeed';
@@ -31,6 +31,77 @@ const PAYROLL_ROWS = [
   { id: 'GBL-007', name: 'Hannah G. Yu', role: 'Lead AI Systems Engineer', dept: 'Research', salary: '₱348,000', bank: 'BDO-****-9941', clearance: 'L3-DEV' },
 ];
 
+interface SellConfirmModalProps {
+  targetLabel: string | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function SellConfirmModal({ targetLabel, onCancel, onConfirm }: SellConfirmModalProps) {
+  useEffect(() => {
+    if (!targetLabel) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [targetLabel, onCancel]);
+
+  if (!targetLabel) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-xs" onClick={onCancel} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sell-confirm-title"
+        className="relative z-10 w-full max-w-md rounded-xl bg-[#111318] border border-white/[0.1] shadow-2xl overflow-hidden"
+      >
+        <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between gap-3">
+          <h2 id="sell-confirm-title" className="text-sm font-display font-semibold text-zinc-100">
+            Sell credential?
+          </h2>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="w-8 h-8 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] inline-flex items-center justify-center"
+            aria-label="Close dialog"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="px-5 py-4">
+          <p className="text-sm text-zinc-300 leading-relaxed">
+            Proceed to send <span className="font-mono text-zinc-100">{targetLabel}</span> to Buyer
+            (Anon) and jump to the encrypted buyer chat?
+          </p>
+        </div>
+
+        <div className="px-5 py-3.5 bg-[#0D0F13] border-t border-white/[0.07] flex items-center justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-[38px] px-4 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-zinc-300 whitespace-nowrap transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="min-h-[38px] px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium whitespace-nowrap transition-colors"
+          >
+            Yes, Sell
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function GabCameraView() {
   return (
     <div className="flex flex-col gap-5 h-[calc(100vh-7.5rem)] min-h-[540px]">
@@ -46,7 +117,7 @@ export function GabCameraView() {
       </div>
 
       <div className="flex-1 min-h-0">
-        <SpywareVideoFeed title="Paolo · Mobile Implant" />
+        <SpywareVideoFeed title="Paolo · Mobile Implant" listenToCameraFlip />
       </div>
     </div>
   );
@@ -222,6 +293,7 @@ interface GabPhishingViewProps {
   onSendPhishBlast: () => void;
   onSimulateBulkCreds: () => void;
   onExportAndSendBuyer: () => void;
+  onSellCredential: (summary: string) => void;
 }
 
 export function GabPhishingView({
@@ -231,9 +303,11 @@ export function GabPhishingView({
   onSendPhishBlast,
   onSimulateBulkCreds,
   onExportAndSendBuyer,
+  onSellCredential,
 }: GabPhishingViewProps) {
   const state = useSyncState();
   const [credQuery, setCredQuery] = useState('');
+  const [pendingSellCred, setPendingSellCred] = useState<string | null>(null);
 
   const harvestedCredentials = useMemo(() => {
     return Object.values(state.harvester.credentials).sort((a, b) => b.timestamp - a.timestamp);
@@ -342,12 +416,13 @@ export function GabPhishingView({
                   <th className="py-2.5 px-4">Account</th>
                   <th className="py-2.5 px-4">Password</th>
                   <th className="py-2.5 px-4 text-right">Status</th>
+                  <th className="py-2.5 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.05] font-mono text-xs">
                 {filteredCredentials.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="py-10 px-4 text-center font-sans text-sm text-zinc-500">
+                    <td colSpan={4} className="py-10 px-4 text-center font-sans text-sm text-zinc-500">
                       {harvestedCredentials.length === 0
                         ? 'Waiting for incoming SSO credentials from the phishing relay.'
                         : 'No credentials match your search.'}
@@ -372,6 +447,15 @@ export function GabPhishingView({
                         >
                           {cred.status === 'LOCKED' ? 'Locked' : 'Captured'}
                         </span>
+                      </td>
+                      <td className="py-2 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setPendingSellCred(cred.email)}
+                          className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] font-sans text-xs font-medium text-zinc-200 transition-colors"
+                        >
+                          Sell
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -400,6 +484,20 @@ export function GabPhishingView({
           </div>
         </div>
       </section>
+
+      <SellConfirmModal
+        targetLabel={pendingSellCred}
+        onCancel={() => setPendingSellCred(null)}
+        onConfirm={() => {
+          const email = pendingSellCred;
+          setPendingSellCred(null);
+          if (email) {
+            onSellCredential(
+              `UPLOADED: CRED_${email.replace(/[^a-zA-Z0-9]/g, '_').toUpperCase()}.txt (${email} — Verified Corporate Login)`,
+            );
+          }
+        }}
+      />
     </div>
   );
 }
@@ -410,6 +508,7 @@ interface GabOsintViewProps {
   breachScanning: boolean;
   breachFound: boolean;
   onBreachScan: () => void;
+  onSellDump: (summary: string) => void;
 }
 
 export function GabOsintView({
@@ -418,7 +517,10 @@ export function GabOsintView({
   breachScanning,
   breachFound,
   onBreachScan,
+  onSellDump,
 }: GabOsintViewProps) {
+  const [pendingSellTarget, setPendingSellTarget] = useState<string | null>(null);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!breachScanning && breachQuery.trim()) {
@@ -509,17 +611,41 @@ export function GabOsintView({
             <span className="text-xs text-zinc-400">
               Linked accounts · Gooble, Facebool, PRION SSO
             </span>
-            <Link
-              to="/gooble"
-              className="min-h-[38px] px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>Open Gooble Portal</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingSellTarget(breachQuery.trim() || 'paolo.santos@gooble.com')}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-zinc-100 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Sell</span>
+              </button>
+              <Link
+                to="/gooble"
+                className="min-h-[38px] px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Open Gooble Portal</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </div>
         </section>
       )}
+
+      <SellConfirmModal
+        targetLabel={pendingSellTarget}
+        onCancel={() => setPendingSellTarget(null)}
+        onConfirm={() => {
+          const target = pendingSellTarget;
+          setPendingSellTarget(null);
+          if (target) {
+            onSellDump(
+              `UPLOADED: BREACH_DUMP_${target.replace(/[^a-zA-Z0-9]/g, '_').toUpperCase()}.csv (${target} — Verified Breach Record)`,
+            );
+          }
+        }}
+      />
     </div>
   );
 }
@@ -736,127 +862,104 @@ interface GabPayrollViewProps {
 }
 
 export function GabPayrollView({ payrollOpened, onOpenPayroll }: GabPayrollViewProps) {
-  const [showCameraPane, setShowCameraPane] = useState(true);
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-display font-semibold tracking-tight text-zinc-100 [text-wrap:balance]">
-            Payroll Archive
-          </h1>
-          <p className="text-sm text-zinc-400 mt-1">
-            Gooble Corp executive ledger extracted from target storage.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setShowCameraPane((v) => !v)}
-          className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-zinc-200 inline-flex items-center gap-2 whitespace-nowrap transition-colors"
-        >
-          <Video className="w-3.5 h-3.5 text-zinc-400" />
-          <span>{showCameraPane ? 'Hide Camera Feed' : 'Show Camera Feed'}</span>
-        </button>
+    <div className="max-w-5xl space-y-6">
+      <div>
+        <h1 className="text-xl font-display font-semibold tracking-tight text-zinc-100 [text-wrap:balance]">
+          Payroll Archive
+        </h1>
+        <p className="text-sm text-zinc-400 mt-1">
+          Gooble Corp executive ledger extracted from target storage.
+        </p>
       </div>
 
-      <div
-        className={`grid grid-cols-1 gap-6 items-stretch ${
-          showCameraPane ? 'xl:grid-cols-12' : ''
-        }`}
-      >
-        <section
-          className={`${
-            showCameraPane ? 'xl:col-span-7' : ''
-          } bg-[#111318] border border-white/[0.08] rounded-xl overflow-hidden flex flex-col`}
-        >
-          <div className="px-5 py-3.5 border-b border-white/[0.07] bg-[#0D0F13] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="font-mono text-xs font-medium text-zinc-100 truncate">
-                Payroll_Database_2026.xlsx
-              </span>
+      <section className="bg-[#111318] border border-white/[0.08] rounded-xl overflow-hidden flex flex-col">
+        <div className="px-5 py-3.5 border-b border-white/[0.07] bg-[#0D0F13] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="font-mono text-xs font-medium text-zinc-100 truncate">
+              Payroll_Database_2026.xlsx
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenPayroll}
+            className={`min-h-[34px] px-3.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+              payrollOpened
+                ? 'bg-rose-600/20 text-rose-300 border border-rose-500/30'
+                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+            }`}
+          >
+            {payrollOpened ? 'Canary Alert Triggered' : 'Open File'}
+          </button>
+        </div>
+
+        {!payrollOpened ? (
+          <div className="min-h-[420px] flex flex-col items-center justify-center p-8 text-center">
+            <div className="w-12 h-12 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mb-4">
+              <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
             </div>
+            <h2 className="text-base font-display font-semibold text-zinc-100">
+              Payroll_Database_2026.xlsx
+            </h2>
+            <p className="text-xs text-zinc-400 mt-1 font-mono">
+              Gooble Corp · Executive &amp; Engineering Ledger · 4.8 MB
+            </p>
             <button
               type="button"
               onClick={onOpenPayroll}
-              className={`min-h-[34px] px-3.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
-                payrollOpened
-                  ? 'bg-rose-600/20 text-rose-300 border border-rose-500/30'
-                  : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-              }`}
+              className="mt-5 min-h-[42px] px-6 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition-colors"
             >
-              {payrollOpened ? 'Canary Alert Triggered' : 'Open File'}
+              Open File
             </button>
           </div>
-
-          {!payrollOpened ? (
-            <div className="flex-1 min-h-[380px] flex flex-col items-center justify-center p-8 text-center">
-              <div className="w-12 h-12 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mb-4">
-                <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
-              </div>
-              <h2 className="text-base font-display font-semibold text-zinc-100">
-                Payroll_Database_2026.xlsx
-              </h2>
-              <p className="text-xs text-zinc-400 mt-1 font-mono">
-                Gooble Corp · Executive &amp; Engineering Ledger · 4.8 MB
-              </p>
-              <button
-                type="button"
-                onClick={onOpenPayroll}
-                className="mt-5 min-h-[42px] px-6 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition-colors"
-              >
-                Open File
-              </button>
+        ) : (
+          <div className="flex flex-col">
+            <div className="bg-rose-500/10 border-b border-rose-500/25 px-5 py-2.5 flex items-center gap-2 text-xs font-medium text-rose-300">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>External macro beacon fired · Outbound canary connection detected</span>
             </div>
-          ) : (
-            <div className="flex-1 flex flex-col">
-              <div className="bg-rose-500/10 border-b border-rose-500/25 px-5 py-2.5 flex items-center gap-2 text-xs font-medium text-rose-300">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>External macro beacon fired · Outbound canary connection detected</span>
-              </div>
-              <div className="overflow-x-auto flex-1">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#0D0F13] border-b border-white/[0.07] text-xs font-medium text-zinc-400">
-                      <th className="py-2.5 px-4">ID</th>
-                      <th className="py-2.5 px-4">Name</th>
-                      <th className="py-2.5 px-4">Role</th>
-                      <th className="py-2.5 px-4 text-right">Monthly</th>
-                      <th className="py-2.5 px-4">Clearance</th>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#0D0F13] border-b border-white/[0.07] text-xs font-medium text-zinc-400">
+                    <th className="py-2.5 px-4">ID</th>
+                    <th className="py-2.5 px-4">Name</th>
+                    <th className="py-2.5 px-4">Role</th>
+                    <th className="py-2.5 px-4">Department</th>
+                    <th className="py-2.5 px-4">Account</th>
+                    <th className="py-2.5 px-4 text-right">Monthly</th>
+                    <th className="py-2.5 px-4">Clearance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05] text-xs">
+                  {PAYROLL_ROWS.map((row) => (
+                    <tr key={row.id} className="hover:bg-white/[0.02] transition-colors h-10">
+                      <td className="py-2.5 px-4 font-mono text-zinc-400 whitespace-nowrap">
+                        {row.id}
+                      </td>
+                      <td className="py-2.5 px-4 text-zinc-100 font-medium whitespace-nowrap">
+                        {row.name}
+                      </td>
+                      <td className="py-2.5 px-4 text-zinc-300 whitespace-nowrap">{row.role}</td>
+                      <td className="py-2.5 px-4 text-zinc-400 whitespace-nowrap">{row.dept}</td>
+                      <td className="py-2.5 px-4 font-mono text-zinc-400 whitespace-nowrap">
+                        {row.bank}
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono text-emerald-400 tabular-nums whitespace-nowrap">
+                        {row.salary}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono text-zinc-300 whitespace-nowrap">
+                        {row.clearance}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.05] text-xs">
-                    {PAYROLL_ROWS.map((row) => (
-                      <tr key={row.id} className="hover:bg-white/[0.02] transition-colors h-10">
-                        <td className="py-2.5 px-4 font-mono text-zinc-400 whitespace-nowrap">
-                          {row.id}
-                        </td>
-                        <td className="py-2.5 px-4 text-zinc-100 font-medium whitespace-nowrap">
-                          {row.name}
-                        </td>
-                        <td className="py-2.5 px-4 text-zinc-400">{row.role}</td>
-                        <td className="py-2.5 px-4 text-right font-mono text-emerald-400 tabular-nums whitespace-nowrap">
-                          {row.salary}
-                        </td>
-                        <td className="py-2.5 px-4 font-mono text-zinc-300 whitespace-nowrap">
-                          {row.clearance}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          )}
-        </section>
-
-        {showCameraPane && (
-          <section className="xl:col-span-5 min-h-[440px]">
-            <SpywareVideoFeed title="Desktop Camera Feed" compact listenToCameraFlip />
-          </section>
+          </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

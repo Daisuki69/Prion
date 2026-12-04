@@ -75,33 +75,6 @@ export default function HomeHub() {
             PRION
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm text-zinc-400">
-            <Link
-              to="/hub/cybersecurity"
-              className="hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Cybersecurity
-            </Link>
-            <Link
-              to="/hub/paolo"
-              className="hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Paolo
-            </Link>
-            <Link
-              to="/hub/gab"
-              className="hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Gab
-            </Link>
-            <Link
-              to="/news"
-              className="hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              News TV
-            </Link>
-          </nav>
-
           <Link
             to="/director"
             className="min-h-[38px] px-4 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"

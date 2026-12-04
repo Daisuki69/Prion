@@ -121,7 +121,7 @@ const ROLE_HUB_ITEMS: Record<RoleHubId, HubActionItem[]> = {
     {
       to: '/gab/payroll',
       label: 'Payroll',
-      subtitle: 'Gooble executive ledger and desktop feed',
+      subtitle: 'Gooble Corp executive payroll ledger',
       icon: FileSpreadsheet,
       accent: 'text-emerald-400',
     },

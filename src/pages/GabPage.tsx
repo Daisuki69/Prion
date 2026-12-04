@@ -105,6 +105,7 @@ export default function GabPage() {
     section && VALID_SECTIONS.has(section as GabSectionId) ? (section as GabSectionId) : null;
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [openCrumbMenu, setOpenCrumbMenu] = useState<'root' | 'group' | null>(null);
   const [canaryTriggered, setCanaryTriggered] = useState(false);
   const [unreadBuyer, setUnreadBuyer] = useState(false);
 
@@ -140,6 +141,7 @@ export default function GabPage() {
 
   const lastPayoutUpdatedRef = useRef<number>(state.events.anonBuyerPayout.updatedAt);
   const usbTimersRef = useRef<number[]>([]);
+  const breadcrumbRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setBuyerMessages((prev) => {
@@ -167,7 +169,28 @@ export default function GabPage() {
       setUnreadBuyer(false);
     }
     setMobileNavOpen(false);
+    setOpenCrumbMenu(null);
   }, [activeSection]);
+
+  useEffect(() => {
+    if (!openCrumbMenu) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (breadcrumbRef.current && !breadcrumbRef.current.contains(e.target as Node)) {
+        setOpenCrumbMenu(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenCrumbMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openCrumbMenu]);
 
   const clearUsbTimers = useCallback(() => {
     usbTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -311,19 +334,21 @@ export default function GabPage() {
     }
   };
 
-  const handleExportAndSendBuyer = () => {
+  const handleExportAndSendBuyer = (customText?: string) => {
     const nowStr = new Date(getSimulatedTimestamp()).toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
     });
+    const text =
+      customText || 'UPLOADED: PRION_STAFF_DUMP.csv (Corporate SSO Dump — Verified Active)';
     setBuyerMessages((prev) => {
-      if (prev.some((m) => m.id === 'bm-csv-sent')) return prev;
+      if (!customText && prev.some((m) => m.id === 'bm-csv-sent')) return prev;
       return [
         ...prev,
         {
-          id: 'bm-csv-sent',
+          id: customText ? `bm-sell-${Date.now()}` : 'bm-csv-sent',
           sender: 'gab',
-          text: 'UPLOADED: PRION_STAFF_DUMP.csv (Corporate SSO Dump — Verified Active)',
+          text,
           time: nowStr,
         },
       ];
@@ -469,12 +494,155 @@ export default function GabPage() {
               <Menu className="w-4 h-4" />
             </button>
 
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0">
-              <span className="text-zinc-500 hidden sm:inline whitespace-nowrap">Gab</span>
-              <ChevronRight className="w-3.5 h-3.5 text-zinc-600 hidden sm:inline shrink-0" />
-              <span className="text-zinc-400 whitespace-nowrap">{activeMeta.group}</span>
-              <ChevronRight className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
-              <span className="text-zinc-100 font-medium truncate">{activeMeta.label}</span>
+            <nav
+              ref={breadcrumbRef}
+              aria-label="Breadcrumb"
+              className="relative flex items-center gap-0.5 text-sm min-w-0"
+            >
+              <Link
+                to="/hub/gab"
+                className="px-2 py-1 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              >
+                Gab
+              </Link>
+
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setOpenCrumbMenu((m) => (m === 'root' ? null : 'root'))}
+                  className={`w-6 h-7 rounded-md inline-flex items-center justify-center transition-colors ${
+                    openCrumbMenu === 'root'
+                      ? 'bg-white/[0.1] text-zinc-100'
+                      : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]'
+                  }`}
+                  aria-label="Browse Gab sections"
+                  aria-expanded={openCrumbMenu === 'root'}
+                >
+                  <ChevronRight
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                      openCrumbMenu === 'root' ? 'rotate-90' : ''
+                    }`}
+                  />
+                </button>
+
+                {openCrumbMenu === 'root' && (
+                  <div className="absolute left-0 top-full mt-1.5 w-48 rounded-lg bg-[#111318] border border-white/[0.1] shadow-2xl py-1.5 z-50">
+                    {NAV_GROUPS.map((group) => {
+                      const firstItem = group.items[0];
+                      const isCurrentGroup = group.title === activeMeta.group;
+                      return (
+                        <button
+                          key={group.title}
+                          type="button"
+                          onClick={() => {
+                            setOpenCrumbMenu(null);
+                            navigate(
+                              group.title === 'Spyware' ? '/hub/gab/spyware' : `/gab/${firstItem.id}`,
+                            );
+                          }}
+                          className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
+                            isCurrentGroup
+                              ? 'bg-white/[0.08] text-zinc-100'
+                              : 'text-zinc-300 hover:bg-white/[0.05] hover:text-zinc-100'
+                          }`}
+                        >
+                          <span>{group.title}</span>
+                          <span className="font-mono text-[11px] text-zinc-500">
+                            {group.items.length}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    <div className="my-1 border-t border-white/[0.07]" />
+                    <Link
+                      to="/facebool?as=gab"
+                      onClick={() => setOpenCrumbMenu(null)}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 flex items-center gap-2 transition-colors"
+                    >
+                      <Users className="w-3.5 h-3.5 text-zinc-500" />
+                      <span>Facebool (Gab)</span>
+                    </Link>
+                  </div>
+                )}
+              </div>
+
+              {activeMeta.group === 'Spyware' ? (
+                <Link
+                  to="/hub/gab/spyware"
+                  className="px-2 py-1 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                >
+                  {activeMeta.group}
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setOpenCrumbMenu((m) => (m === 'group' ? null : 'group'))}
+                  className="px-2 py-1 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                >
+                  {activeMeta.group}
+                </button>
+              )}
+
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setOpenCrumbMenu((m) => (m === 'group' ? null : 'group'))}
+                  className={`w-6 h-7 rounded-md inline-flex items-center justify-center transition-colors ${
+                    openCrumbMenu === 'group'
+                      ? 'bg-white/[0.1] text-zinc-100'
+                      : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]'
+                  }`}
+                  aria-label={`Browse ${activeMeta.group} pages`}
+                  aria-expanded={openCrumbMenu === 'group'}
+                >
+                  <ChevronRight
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                      openCrumbMenu === 'group' ? 'rotate-90' : ''
+                    }`}
+                  />
+                </button>
+
+                {openCrumbMenu === 'group' && (
+                  <div className="absolute left-0 top-full mt-1.5 w-48 rounded-lg bg-[#111318] border border-white/[0.1] shadow-2xl py-1.5 z-50">
+                    {(
+                      NAV_GROUPS.find((g) => g.title === activeMeta.group)?.items || []
+                    ).map((item) => {
+                      const Icon = item.icon;
+                      const isCurrent = item.id === activeSection;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setOpenCrumbMenu(null);
+                            navigate(`/gab/${item.id}`);
+                          }}
+                          className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center gap-2.5 transition-colors ${
+                            isCurrent
+                              ? 'bg-white/[0.08] text-zinc-100'
+                              : 'text-zinc-300 hover:bg-white/[0.05] hover:text-zinc-100'
+                          }`}
+                        >
+                          <Icon
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              isCurrent ? 'text-emerald-400' : 'text-zinc-500'
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setOpenCrumbMenu((m) => (m === 'group' ? null : 'group'))}
+                className="px-2 py-1 rounded-md text-zinc-100 font-medium hover:bg-white/[0.06] transition-colors truncate"
+              >
+                {activeMeta.label}
+              </button>
             </nav>
           </div>
 
@@ -516,7 +684,8 @@ export default function GabPage() {
               phishSentBanner={phishSentBanner}
               onSendPhishBlast={handleSendPhishBlast}
               onSimulateBulkCreds={handleSimulateBulkCreds}
-              onExportAndSendBuyer={handleExportAndSendBuyer}
+              onExportAndSendBuyer={() => handleExportAndSendBuyer()}
+              onSellCredential={handleExportAndSendBuyer}
             />
           )}
           {activeSection === 'osint' && (
@@ -526,6 +695,7 @@ export default function GabPage() {
               breachScanning={breachScanning}
               breachFound={breachFound}
               onBreachScan={handleBreachScan}
+              onSellDump={handleExportAndSendBuyer}
             />
           )}
           {activeSection === 'buyer' && (

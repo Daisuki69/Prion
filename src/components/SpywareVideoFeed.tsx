@@ -376,7 +376,7 @@ export function SpywareVideoFeed({
           loop
           playsInline
           autoPlay
-          className="w-full h-full object-cover"
+          className={`w-full h-full object-cover ${sourceMode === 'webrtc' ? '-scale-x-100' : ''}`}
         />
 
         {((sourceMode === 'webrtc' && !isLiveConnected) || (sourceMode === 'video' && !videoUrl)) && (
