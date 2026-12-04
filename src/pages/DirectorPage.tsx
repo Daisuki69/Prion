@@ -1,0 +1,438 @@
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Calendar,
+  Clock,
+  Mail,
+  MessageSquare,
+  Play,
+  Radio,
+  RotateCcw,
+  ShieldAlert,
+  Siren,
+  Trash2,
+  Wallet,
+  Zap,
+} from 'lucide-react';
+import { getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState, useSyncStatus } from '../lib/sync';
+
+function toDateInputValue(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function toTimeInputValue(d: Date): string {
+  const hours = String(d.getHours()).padStart(2, '0');
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  return `${hours}:${mins}`;
+}
+
+export default function DirectorPage() {
+  const state = useSyncState();
+  const { mode, connected } = useSyncStatus();
+  const simNow = useSimulatedNow(1000);
+  const simConfig = state.events.simulatedTime;
+
+  const [lastCue, setLastCue] = useState<string>('Standby — Tap any cue to fire wirelessly');
+  const [simDate, setSimDate] = useState<string>(() => toDateInputValue(new Date(getSimulatedTimestamp(simConfig))));
+  const [simTime, setSimTime] = useState<string>(() => toTimeInputValue(new Date(getSimulatedTimestamp(simConfig))));
+
+  useEffect(() => {
+    if (simConfig.enabled && simConfig.baseSimMs > 0) {
+      const target = new Date(getSimulatedTimestamp(simConfig));
+      setSimDate(toDateInputValue(target));
+      setSimTime(toTimeInputValue(target));
+    } else if (!simConfig.enabled) {
+      const now = new Date();
+      setSimDate(toDateInputValue(now));
+      setSimTime(toTimeInputValue(now));
+    }
+  }, [simConfig.enabled, simConfig.baseSimMs, simConfig.anchorRealMs]);
+
+  const fire = async (label: string, fn: () => Promise<void>) => {
+    setLastCue(`FIRING: ${label}...`);
+    try {
+      await fn();
+      setLastCue(`SENT (${new Date(getSimulatedTimestamp()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}): ${label}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Sync write failed';
+      setLastCue(`ERROR (${label}): ${msg}`);
+    }
+  };
+
+  const applySimulatedClock = (nextDate: string, nextTime: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate) || !/^\d{2}:\d{2}$/.test(nextTime)) return;
+    const year = Number(nextDate.slice(0, 4));
+    if (year < 1970 || year > 2099) return;
+    const parsed = new Date(`${nextDate}T${nextTime}:00`);
+    const ms = parsed.getTime();
+    if (Number.isNaN(ms) || ms <= 0 || ms > 4102444800000) return;
+    void fire(`Simulated Clock → ${nextDate} ${nextTime}`, async () => {
+      await syncActions.setSimulatedTime(true, ms);
+    });
+  };
+
+  const handleResetRealTime = () => {
+    const now = new Date();
+    setSimDate(toDateInputValue(now));
+    setSimTime(toTimeInputValue(now));
+    void fire('Reset to Real Clock', async () => {
+      await syncActions.setSimulatedTime(false, 0);
+    });
+  };
+
+  const handleParentCongrats = () =>
+    fire('Parent Congrats Reply on Facebool', async () => {
+      await syncActions.sendFaceboolMessage(
+        'parents',
+        'other',
+        'Mama & Papa',
+        'Anak! Sobrang proud kami ni Papa sa iyo! Ingat sa biyahe pauwi at kumain ka muna ha. ❤️',
+      );
+    });
+
+  const handleGoobleAlert = () =>
+    fire('Gooble Find My Device OS Alert', async () => {
+      await syncActions.sendGoobleAlert(
+        'Gooble Security Alert: New sign-in on Gooble Find My Device from Linux Proxy (Metro Manila)',
+      );
+    });
+
+  const handleToggleBotFlood = () =>
+    fire(state.events.botFlood.active ? 'Stop Bot Ticket Flood' : 'Start Bot Ticket Flood', async () => {
+      await syncActions.setBotFlood(!state.events.botFlood.active);
+    });
+
+  const handlePhishDispatch = () =>
+    fire('Dispatch Phishing Email to /prion Mail', async () => {
+      await syncActions.sendPhishEmail(true);
+    });
+
+  const handleVictimLockout = () =>
+    fire('Trigger Victim Account Lockout Alerts', async () => {
+      await syncActions.lockAllHarvestedCredentials();
+    });
+
+  const handleCoworkerPanic = () =>
+    fire('Push Marco Panic Messages (Facebool)', async () => {
+      await syncActions.sendFaceboolMessage(
+        'coworker1',
+        'other',
+        'Marco (IT Ops)',
+        'Bro, anong pinagsesend mo?!',
+      );
+      window.setTimeout(() => {
+        syncActions.sendFaceboolMessage(
+          'coworker1',
+          'other',
+          'Marco (IT Ops)',
+          'Na-lock out lahat ng accounts namin dahil sa link mo! Hinahanap ka na ni Sir sa IT Admin!',
+        );
+      }, 900);
+    });
+
+  const handleBuyerPayout = () =>
+    fire('Trigger Anon Buyer Crypto Payout + Reply', async () => {
+      await syncActions.setAnonBuyerPayout(true, true);
+    });
+
+  const handleStakeoutStage = (stage: 0 | 1 | 2) =>
+    fire(`Analyst Stakeout Ping #${stage}`, async () => {
+      await syncActions.setStakeoutStage(stage);
+    });
+
+  const handleCameraFlip = () =>
+    fire(
+      state.events.cameraFlip.playing ? 'Pause Target Camera Feed' : 'Play Target Camera Feed',
+      async () => {
+        await syncActions.setCameraFlip(!state.events.cameraFlip.playing, 'video');
+      },
+    );
+
+  const handleResetScene11 = () =>
+    fire('Reset Phish & Lockout State', async () => {
+      await syncActions.resetScene11Victims();
+    });
+
+  const handleFactoryReset = () =>
+    fire('Full Factory Reset', async () => {
+      await syncActions.factoryReset();
+    });
+
+  const harvestedCount = Object.keys(state.harvester.credentials).length;
+
+  return (
+    <div className="min-h-screen bg-[#070a10] text-slate-100 pb-10">
+      <header className="sticky top-0 z-30 bg-[#0b1019]/95 backdrop-blur-md border-b border-slate-800 px-4 py-3">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-base font-display font-extrabold tracking-tight text-white truncate">
+              DIRECTOR CUE DECK
+            </h1>
+            <div className="flex items-center gap-2 text-xs text-slate-400">
+              <Radio
+                className={`w-3.5 h-3.5 ${
+                  mode === 'firestore' && connected ? 'text-emerald-400' : 'text-amber-400'
+                }`}
+              />
+              <span>
+                {mode === 'firestore'
+                  ? connected
+                    ? 'LIVE CLOUD SYNC'
+                    : 'CONNECTING'
+                  : 'LOCAL BROADCAST'}
+              </span>
+              <span>·</span>
+              <span className="tabular-nums">Creds: {harvestedCount}</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-3xl mx-auto px-4 pt-4 space-y-6">
+        <div className="rounded-xl bg-slate-900 border border-slate-800 px-4 py-3 font-mono text-xs text-sky-300">
+          {lastCue}
+        </div>
+
+        <section className="rounded-2xl bg-[#0d1420] border border-slate-800 p-4 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock className={`w-4 h-4 ${simConfig.enabled ? 'text-amber-400' : 'text-sky-400'}`} />
+              <h2 className="text-sm font-display font-bold text-white tracking-wide">
+                SIMULATED SET CLOCK
+              </h2>
+            </div>
+            <div className="font-mono text-xs font-bold tabular-nums text-amber-300">
+              {simNow.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })} ·{' '}
+              {simNow.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              {simConfig.enabled ? ' (SIM)' : ' (REAL)'}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className="text-[11px] font-mono font-semibold text-slate-400 inline-flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-sky-400" />
+                <span>DATE</span>
+              </span>
+              <input
+                type="date"
+                value={simDate}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSimDate(val);
+                  applySimulatedClock(val, simTime);
+                }}
+                className="w-full min-h-[48px] rounded-xl bg-slate-950 border border-slate-700 px-3.5 text-sm font-mono text-white [color-scheme:dark] focus:outline-none focus:border-amber-400"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-[11px] font-mono font-semibold text-slate-400 inline-flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-400" />
+                <span>TIME</span>
+              </span>
+              <input
+                type="time"
+                value={simTime}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSimTime(val);
+                  applySimulatedClock(simDate, val);
+                }}
+                className="w-full min-h-[48px] rounded-xl bg-slate-950 border border-slate-700 px-3.5 text-sm font-mono text-white [color-scheme:dark] focus:outline-none focus:border-amber-400"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => applySimulatedClock(simDate, simTime)}
+              className="min-h-[46px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold"
+            >
+              Set Simulated Time
+            </button>
+            <button
+              type="button"
+              onClick={handleResetRealTime}
+              className="min-h-[46px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5"
+            >
+              <RotateCcw className="w-4 h-4 text-sky-400" />
+              <span>Use Real Clock</span>
+            </button>
+          </div>
+        </section>
+
+        <section className="space-y-2.5">
+          <h2 className="text-sm font-display font-bold text-slate-300 tracking-wide">
+            FEED, ALERTS &amp; QUEUE
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={handleParentCongrats}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
+            >
+              <MessageSquare className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Send Parent Congrats Reply</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleGoobleAlert}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
+            >
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Push Gooble Security Alert</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleBotFlood}
+              className={`min-h-[60px] px-4 py-3.5 rounded-2xl active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold ${
+                state.events.botFlood.active
+                  ? 'bg-red-600 hover:bg-red-500 ring-2 ring-red-400'
+                  : 'bg-slate-800 hover:bg-slate-700 border border-slate-700'
+              }`}
+            >
+              <Zap className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">
+                {state.events.botFlood.active ? 'Stop Ticket Flood (LIVE)' : 'Start Helpdesk Ticket Flood'}
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <section className="space-y-2.5">
+          <h2 className="text-sm font-display font-bold text-slate-300 tracking-wide">
+            MAIL, LOCKOUT &amp; ESCROW
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handlePhishDispatch}
+              className={`min-h-[60px] px-4 py-3.5 rounded-2xl active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold ${
+                state.events.phishEmailSent.active
+                  ? 'bg-sky-600 ring-2 ring-sky-300'
+                  : 'bg-sky-700 hover:bg-sky-600'
+              }`}
+            >
+              <Mail className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Dispatch Verification Mail</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleVictimLockout}
+              className={`min-h-[60px] px-4 py-3.5 rounded-2xl active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold ${
+                state.events.victimLockout.active
+                  ? 'bg-red-600 ring-2 ring-red-300'
+                  : 'bg-rose-700 hover:bg-rose-600'
+              }`}
+            >
+              <ShieldAlert className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Trigger Account Lockout Alerts</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCoworkerPanic}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-indigo-700 hover:bg-indigo-600 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
+            >
+              <MessageSquare className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Push Marco Panic Messages</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleBuyerPayout}
+              className={`min-h-[60px] px-4 py-3.5 rounded-2xl active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold ${
+                state.events.anonBuyerPayout.paid
+                  ? 'bg-emerald-600 ring-2 ring-emerald-300'
+                  : 'bg-emerald-700 hover:bg-emerald-600'
+              }`}
+            >
+              <Wallet className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Trigger Anon Buyer Payout</span>
+            </button>
+          </div>
+        </section>
+
+        <section className="space-y-2.5">
+          <h2 className="text-sm font-display font-bold text-slate-300 tracking-wide">
+            STAKEOUT &amp; CAMERA FEED
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleStakeoutStage(1)}
+              className={`min-h-[60px] px-4 py-3.5 rounded-2xl active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold ${
+                state.events.stakeout.stage === 1
+                  ? 'bg-amber-600 ring-2 ring-amber-300'
+                  : 'bg-amber-700 hover:bg-amber-600'
+              }`}
+            >
+              <Radio className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Stakeout Ping #1 (USB + GPS)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleStakeoutStage(2)}
+              className={`min-h-[60px] px-4 py-3.5 rounded-2xl active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold ${
+                state.events.stakeout.stage === 2
+                  ? 'bg-red-600 ring-2 ring-red-300'
+                  : 'bg-red-700 hover:bg-red-600'
+              }`}
+            >
+              <Siren className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Stakeout Red Canary Alarm</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCameraFlip}
+              className={`min-h-[60px] px-4 py-3.5 rounded-2xl active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold ${
+                state.events.cameraFlip.playing
+                  ? 'bg-purple-600 ring-2 ring-purple-300'
+                  : 'bg-purple-700 hover:bg-purple-600'
+              }`}
+            >
+              <Play className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">
+                {state.events.cameraFlip.playing ? 'Pause Target Camera Feed' : 'Play Target Camera Feed'}
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <section className="space-y-2.5 pt-2 border-t border-slate-800">
+          <h2 className="text-sm font-display font-bold text-slate-400 tracking-wide">
+            RESETS
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handleResetScene11}
+              className="min-h-[54px] px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+            >
+              <RotateCcw className="w-4 h-4 text-sky-400" />
+              Reset Phish &amp; Lockout
+            </button>
+            <button
+              type="button"
+              onClick={handleFactoryReset}
+              className="min-h-[54px] px-4 py-3 rounded-2xl bg-slate-900 hover:bg-red-950/60 border border-red-900/60 text-rose-300 text-sm font-semibold inline-flex items-center justify-center gap-2"
+            >
+              <Trash2 className="w-4 h-4" />
+              Full Factory Reset (All Devices)
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
