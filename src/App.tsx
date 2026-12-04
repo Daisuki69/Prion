@@ -29,6 +29,7 @@ export default function App() {
           <Route path="/facebool" element={<FaceboolPage />} />
           <Route path="/gooble" element={<GooblePage />} />
           <Route path="/gab" element={<GabPage />} />
+          <Route path="/gab/:section" element={<GabPage />} />
           <Route path="/analyst" element={<AnalystPage />} />
           <Route path="/news" element={<NewsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

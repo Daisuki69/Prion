@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   ArrowUpRight,
   Bell,
-  Radio,
   ShieldCheck,
   Terminal,
   Tv,
@@ -21,29 +20,23 @@ const ROLE_CARDS = [
   {
     to: '/hub/cybersecurity',
     title: 'Cybersecurity',
-    subtitle: 'Analyst Console',
+    subtitle: 'Analyst forensics, honeypot alerts, and stakeout map',
     icon: ShieldCheck,
-    accent: 'text-cyan-400',
-    boxClass: 'bg-cyan-950/70 border-cyan-500/30',
-    borderHover: 'hover:border-cyan-500/60',
+    accent: 'text-sky-400',
   },
   {
     to: '/hub/paolo',
     title: 'Paolo',
-    subtitle: 'PRION Portal & Facebool',
+    subtitle: 'PRION internal portal and Facebool account',
     icon: UserRound,
-    accent: 'text-sky-400',
-    boxClass: 'bg-sky-950/70 border-sky-500/30',
-    borderHover: 'hover:border-sky-500/60',
+    accent: 'text-zinc-200',
   },
   {
     to: '/hub/gab',
-    title: 'GAB',
-    subtitle: 'Spyware, Facebool, OSINT & Workbench',
+    title: 'Gab',
+    subtitle: 'Spyware, OSINT lookup, Buyer chat, Workbench, and Payroll',
     icon: Terminal,
     accent: 'text-emerald-400',
-    boxClass: 'bg-emerald-950/70 border-emerald-500/30',
-    borderHover: 'hover:border-emerald-500/60',
   },
 ] as const;
 
@@ -57,126 +50,142 @@ export default function HomeHub() {
     fireOsNotification({
       app: 'PRION Inc.',
       title: permission === 'granted' ? 'Native OS Notifications Ready' : 'In-App OS Banners Ready',
-      body: 'Wireless alerts from /director will trigger audio chimes and banners.',
+      body: 'Wireless alerts from Director Deck will trigger audio chimes and banners.',
       variant: 'default',
     });
   };
 
+  const syncLabel =
+    mode === 'firestore'
+      ? connected
+        ? 'Cloud sync connected'
+        : 'Connecting to cloud sync'
+      : 'Local broadcast sync';
+
   return (
-    <div className="min-h-screen bg-[#080c12] text-slate-100">
+    <div className="min-h-screen bg-[#090A0D] text-zinc-100">
       <NotificationManager theme="dark" />
 
-      <header className="border-b border-slate-800/90 bg-[#0b1018]">
-        <div className="max-w-5xl mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-sky-600 text-white font-display font-extrabold text-lg flex items-center justify-center">
-              P
+      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#090A0D]/90 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
+          <Link
+            to="/"
+            className="text-base font-display font-bold tracking-tight text-zinc-100 whitespace-nowrap shrink-0"
+          >
+            PRION
+          </Link>
+
+          <nav className="hidden md:flex items-center gap-6 text-sm text-zinc-400">
+            <Link
+              to="/hub/cybersecurity"
+              className="hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              Cybersecurity
+            </Link>
+            <Link
+              to="/hub/paolo"
+              className="hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              Paolo
+            </Link>
+            <Link
+              to="/hub/gab"
+              className="hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              Gab
+            </Link>
+            <Link
+              to="/news"
+              className="hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              News TV
+            </Link>
+          </nav>
+
+          <Link
+            to="/director"
+            className="min-h-[38px] px-4 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          >
+            <span>Director Deck</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto px-6 py-12 space-y-10">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+          <div className="space-y-2">
+            <h1 className="text-3xl font-display font-semibold tracking-tight text-zinc-100 [text-wrap:balance]">
+              Crew Device Launcher
+            </h1>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+              <span className={connected ? 'text-emerald-400' : 'text-amber-400'}>{syncLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span>Actor routes open full-screen without demo chrome</span>
             </div>
-            <div>
-              <h1 className="text-lg font-display font-extrabold tracking-tight text-white">
-                PRION — Crew Device Launcher
-              </h1>
-              <p className="text-xs text-slate-400">
-                Actor routes open full-screen without demo chrome
-              </p>
-            </div>
+            {error && <p className="text-xs text-rose-400 font-mono">{error}</p>}
           </div>
 
           <button
             type="button"
             onClick={handleEnableNotifications}
-            className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold text-white inline-flex items-center gap-2 whitespace-nowrap"
+            className="min-h-[40px] px-4 py-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-zinc-200 inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-auto transition-colors"
           >
-            <Bell className="w-4 h-4 text-sky-400" />
-            {notifPerm === 'granted' ? 'Test OS Notification' : 'Enable Native OS Notifications'}
+            <Bell className="w-3.5 h-3.5 text-zinc-400" />
+            <span>
+              {notifPerm === 'granted' ? 'Test OS Notification' : 'Enable OS Notifications'}
+            </span>
           </button>
         </div>
-      </header>
 
-      <main className="max-w-5xl mx-auto px-5 py-8 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-[#0d131d] px-5 py-4">
-          <div className="flex items-center gap-3">
-            <Radio
-              className={`w-5 h-5 ${
-                mode === 'firestore' && connected ? 'text-emerald-400' : 'text-amber-400'
-              }`}
-            />
-            <div>
-              <p className="text-sm font-bold text-white">
-                {mode === 'firestore'
-                  ? connected
-                    ? 'LIVE CLOUD SYNC ACTIVE'
-                    : 'CONNECTING TO LIVE SYNC...'
-                  : 'LOCAL BROADCAST MODE (OFFLINE FALLBACK)'}
-              </p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {mode === 'firestore'
-                  ? 'Every cast phone and laptop visiting this site syncs wirelessly in real time with zero login required.'
-                  : 'Syncing across local browser tabs via BroadcastChannel + localStorage.'}
-              </p>
-              {error && <p className="text-xs text-rose-400 mt-1 font-mono">{error}</p>}
-            </div>
-          </div>
-
-          <Link
-            to="/director"
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap"
-          >
-            Open Director Cue Deck
-            <ArrowUpRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {ROLE_CARDS.map((card) => {
             const Icon = card.icon;
             return (
               <Link
                 key={card.to}
                 to={card.to}
-                className={`group rounded-2xl border border-slate-800 bg-[#0d131d] hover:bg-[#111927] ${card.borderHover} p-6 flex flex-col justify-between gap-5 transition-colors`}
+                className="group rounded-xl border border-white/[0.08] bg-[#111318] hover:bg-[#151820] hover:border-white/[0.16] p-6 flex flex-col justify-between gap-6 transition-colors"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div
-                    className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 ${card.boxClass}`}
-                  >
-                    <Icon className={`w-6 h-6 ${card.accent}`} />
+                  <div className="w-10 h-10 rounded-lg bg-white/[0.04] border border-white/[0.07] flex items-center justify-center shrink-0">
+                    <Icon className={`w-5 h-5 ${card.accent}`} />
                   </div>
-                  <ArrowUpRight className="w-5 h-5 text-slate-500 group-hover:text-white transition-colors" />
+                  <ArrowUpRight className="w-4 h-4 text-zinc-500 group-hover:text-zinc-200 transition-colors" />
                 </div>
 
                 <div>
-                  <h2 className="text-xl font-display font-bold text-white group-hover:text-sky-200 transition-colors">
+                  <h2 className="text-base font-display font-semibold text-zinc-100">
                     {card.title}
                   </h2>
-                  <p className="text-xs text-slate-400 mt-1">{card.subtitle}</p>
+                  <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">{card.subtitle}</p>
                 </div>
               </Link>
             );
           })}
         </section>
 
-        <section className="pt-2">
+        <section className="pt-2 border-t border-white/[0.07]">
           <Link
             to="/news"
-            className="group rounded-2xl border border-slate-800 bg-[#0d131d] hover:bg-[#111927] hover:border-red-500/50 px-5 py-4 flex flex-wrap items-center justify-between gap-4 transition-colors"
+            className="group rounded-xl border border-white/[0.08] bg-[#111318] hover:bg-[#151820] hover:border-white/[0.16] px-5 py-4 flex items-center justify-between gap-4 transition-colors"
           >
-            <div className="flex items-center gap-3.5">
-              <div className="w-11 h-11 rounded-xl bg-red-950/60 border border-red-500/30 flex items-center justify-center shrink-0">
-                <Tv className="w-5 h-5 text-red-400" />
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-lg bg-white/[0.04] border border-white/[0.07] flex items-center justify-center shrink-0">
+                <Tv className="w-4 h-4 text-rose-400" />
               </div>
-              <div>
-                <h2 className="text-base font-display font-bold text-white group-hover:text-red-300">
+              <div className="min-w-0">
+                <h2 className="text-sm font-display font-semibold text-zinc-100">
                   Cafe Breaking News TV
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  16:9 Fullscreen Broadcast Display
+                <p className="text-xs text-zinc-400 mt-0.5 truncate">
+                  16:9 fullscreen broadcast display
                 </p>
               </div>
             </div>
-            <span className="font-mono text-xs font-semibold text-slate-400 group-hover:text-white inline-flex items-center gap-1.5">
+            <span className="font-mono text-xs text-zinc-500 group-hover:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors">
               /news
-              <ArrowUpRight className="w-4 h-4" />
+              <ArrowUpRight className="w-3.5 h-3.5" />
             </span>
           </Link>
         </section>

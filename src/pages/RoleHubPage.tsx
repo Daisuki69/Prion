@@ -1,15 +1,19 @@
 import { Link } from 'react-router-dom';
 import {
+  ArrowLeft,
   ArrowUpRight,
   Building2,
   Camera,
+  ChevronRight,
   Eye,
+  FileSpreadsheet,
   MailWarning,
   MessageSquare,
   Search,
   ShieldCheck,
   Terminal,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { NotificationManager } from '../components/NotificationManager';
 
@@ -21,108 +25,189 @@ interface HubActionItem {
   subtitle: string;
   icon: typeof Terminal;
   accent: string;
-  borderHover: string;
 }
+
+interface HubMeta {
+  title: string;
+  subtitle: string;
+  backTo: string;
+  backLabel: string;
+  parentCrumb?: { label: string; to: string };
+}
+
+const HUB_META: Record<RoleHubId, HubMeta> = {
+  cybersecurity: {
+    title: 'Cybersecurity',
+    subtitle: 'Analyst monitoring and incident investigation tools.',
+    backTo: '/',
+    backLabel: 'Launcher',
+  },
+  paolo: {
+    title: 'Paolo',
+    subtitle: 'Internal workplace portal and personal social account.',
+    backTo: '/',
+    backLabel: 'Launcher',
+  },
+  gab: {
+    title: 'Gab',
+    subtitle: 'Dedicated surveillance, intelligence, and operations tools.',
+    backTo: '/',
+    backLabel: 'Launcher',
+  },
+  'gab-spyware': {
+    title: 'Spyware',
+    subtitle: 'Separate dedicated pages for target camera, messages, and phishing.',
+    backTo: '/hub/gab',
+    backLabel: 'Gab',
+    parentCrumb: { label: 'Gab', to: '/hub/gab' },
+  },
+};
 
 const ROLE_HUB_ITEMS: Record<RoleHubId, HubActionItem[]> = {
   cybersecurity: [
     {
       to: '/analyst',
       label: 'Analyst Console',
-      subtitle: 'USB Forensics, Honeypot & Stakeout Map',
+      subtitle: 'USB forensics, honeypot triggers, and stakeout map',
       icon: ShieldCheck,
-      accent: 'text-cyan-400',
-      borderHover: 'hover:border-cyan-500/60',
+      accent: 'text-sky-400',
     },
   ],
   paolo: [
     {
       to: '/prion',
       label: 'PRION Inc. Portal',
-      subtitle: 'Tickets, Mail, Notifications, Admin & Security',
+      subtitle: 'Tickets, mail, notifications, admin, and security',
       icon: Building2,
       accent: 'text-sky-400',
-      borderHover: 'hover:border-sky-500/60',
     },
     {
       to: '/facebool?as=paolo',
       label: 'Facebool (Paolo)',
-      subtitle: 'Social Feed Composer & Live Messenger',
+      subtitle: 'Social feed composer and live messenger',
       icon: Users,
-      accent: 'text-blue-400',
-      borderHover: 'hover:border-blue-500/60',
+      accent: 'text-zinc-200',
     },
   ],
   gab: [
     {
       to: '/hub/gab/spyware',
       label: 'Spyware',
-      subtitle: 'View Camera, View Messages & Phishing Tool',
+      subtitle: 'Camera, Messages, and Phishing tools',
       icon: Eye,
       accent: 'text-emerald-400',
-      borderHover: 'hover:border-emerald-500/60',
+    },
+    {
+      to: '/gab/osint',
+      label: 'OSINT',
+      subtitle: 'Breach dump correlation lookup',
+      icon: Search,
+      accent: 'text-emerald-400',
+    },
+    {
+      to: '/gab/buyer',
+      label: 'Buyer Chat',
+      subtitle: 'Encrypted onion escrow messaging',
+      icon: Wallet,
+      accent: 'text-zinc-200',
+    },
+    {
+      to: '/gab/workbench',
+      label: 'Workbench',
+      subtitle: 'Queue flooder and portable USB exploit',
+      icon: Terminal,
+      accent: 'text-amber-400',
+    },
+    {
+      to: '/gab/payroll',
+      label: 'Payroll',
+      subtitle: 'Gooble executive ledger and desktop feed',
+      icon: FileSpreadsheet,
+      accent: 'text-emerald-400',
     },
     {
       to: '/facebool?as=gab',
       label: 'Facebool (Gab)',
-      subtitle: 'Organic Public Feed',
+      subtitle: 'Organic public feed',
       icon: Users,
-      accent: 'text-blue-400',
-      borderHover: 'hover:border-blue-500/60',
-    },
-    {
-      to: '/gab?mode=1',
-      label: 'OSINT',
-      subtitle: 'Target Feed Capture & Breach Lookup',
-      icon: Search,
-      accent: 'text-cyan-400',
-      borderHover: 'hover:border-cyan-500/60',
-    },
-    {
-      to: '/gab?mode=2',
-      label: 'Hacker Workbench',
-      subtitle: 'Bot Flooder & Unified Zero-Day USB',
-      icon: Terminal,
-      accent: 'text-amber-400',
-      borderHover: 'hover:border-amber-500/60',
+      accent: 'text-zinc-300',
     },
   ],
   'gab-spyware': [
     {
-      to: '/gab?mode=3&focus=camera',
-      label: 'View Camera',
-      subtitle: 'Live Target Phone Camera & Audio Tap',
+      to: '/gab/camera',
+      label: 'Camera',
+      subtitle: 'Dedicated live target phone camera and audio tap',
       icon: Camera,
       accent: 'text-emerald-400',
-      borderHover: 'hover:border-emerald-500/60',
     },
     {
-      to: '/gab?mode=3&focus=messages',
-      label: 'View Messages',
-      subtitle: 'Live Facebool Messenger Intercept & Keylogger',
+      to: '/gab/messages',
+      label: 'Messages',
+      subtitle: 'Dedicated Facebool Messenger intercept and keylogger',
       icon: MessageSquare,
-      accent: 'text-cyan-400',
-      borderHover: 'hover:border-cyan-500/60',
+      accent: 'text-emerald-400',
     },
     {
-      to: '/gab?mode=3&focus=phish',
-      label: 'Phishing Tool',
-      subtitle: 'Hijacked PRION Mail Relay & Credential Harvester',
+      to: '/gab/phishing',
+      label: 'Phishing',
+      subtitle: 'Hijacked PRION mail relay and credential harvester',
       icon: MailWarning,
-      accent: 'text-sky-400',
-      borderHover: 'hover:border-sky-500/60',
+      accent: 'text-zinc-200',
     },
   ],
 };
 
 export default function RoleHubPage({ role }: { role: RoleHubId }) {
   const items = ROLE_HUB_ITEMS[role];
+  const meta = HUB_META[role];
 
   return (
-    <div className="min-h-screen bg-[#080c12] text-slate-100 flex items-center justify-center p-5">
+    <div className="min-h-screen bg-[#090A0D] text-zinc-100 flex flex-col">
       <NotificationManager theme="dark" />
 
-      <main className="max-w-4xl w-full">
+      <header className="sticky top-0 z-30 h-14 border-b border-white/[0.07] bg-[#090A0D]/90 backdrop-blur-md">
+        <div className="max-w-4xl mx-auto px-6 h-full flex items-center justify-between gap-4">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0">
+            <Link
+              to="/"
+              className="text-zinc-400 hover:text-zinc-100 transition-colors whitespace-nowrap"
+            >
+              PRION
+            </Link>
+            {meta.parentCrumb && (
+              <>
+                <ChevronRight className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+                <Link
+                  to={meta.parentCrumb.to}
+                  className="text-zinc-400 hover:text-zinc-100 transition-colors whitespace-nowrap"
+                >
+                  {meta.parentCrumb.label}
+                </Link>
+              </>
+            )}
+            <ChevronRight className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+            <span className="text-zinc-100 font-medium truncate">{meta.title}</span>
+          </nav>
+
+          <Link
+            to={meta.backTo}
+            className="min-h-[34px] px-3 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-zinc-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-zinc-400" />
+            <span>{meta.backLabel}</span>
+          </Link>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-4xl w-full mx-auto px-6 py-12 space-y-8">
+        <div>
+          <h1 className="text-2xl font-display font-semibold tracking-tight text-zinc-100 [text-wrap:balance]">
+            {meta.title}
+          </h1>
+          <p className="text-sm text-zinc-400 mt-1.5">{meta.subtitle}</p>
+        </div>
+
         <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {items.map((item) => {
             const Icon = item.icon;
@@ -130,20 +215,20 @@ export default function RoleHubPage({ role }: { role: RoleHubId }) {
               <Link
                 key={item.to}
                 to={item.to}
-                className={`group rounded-2xl border border-slate-800 bg-[#0d131d] hover:bg-[#111927] ${item.borderHover} p-5 flex items-center justify-between gap-4 transition-colors`}
+                className="group rounded-xl border border-white/[0.08] bg-[#111318] hover:bg-[#151820] hover:border-white/[0.16] p-5 flex items-center justify-between gap-4 transition-colors"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0">
-                    <Icon className={`w-5 h-5 ${item.accent}`} />
+                  <div className="w-10 h-10 rounded-lg bg-white/[0.04] border border-white/[0.07] flex items-center justify-center shrink-0">
+                    <Icon className={`w-4 h-4 ${item.accent}`} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-lg font-display font-bold text-white group-hover:text-sky-200 transition-colors">
+                    <h2 className="text-sm font-display font-semibold text-zinc-100">
                       {item.label}
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">{item.subtitle}</p>
+                    <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">{item.subtitle}</p>
                   </div>
                 </div>
-                <ArrowUpRight className="w-5 h-5 text-slate-500 group-hover:text-white shrink-0 transition-colors" />
+                <ArrowUpRight className="w-4 h-4 text-zinc-500 group-hover:text-zinc-200 shrink-0 transition-colors" />
               </Link>
             );
           })}

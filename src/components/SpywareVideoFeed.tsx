@@ -19,11 +19,11 @@ interface SpywareVideoFeedProps {
   listenToCameraFlip?: boolean;
 }
 
-const BAR_COUNT = 24;
+const BAR_COUNT = 28;
 const IDLE_BARS = Array.from({ length: BAR_COUNT }, () => 8);
 
 export function SpywareVideoFeed({
-  title = 'SPYWARE CAM + MIC TAP',
+  title = 'Target Camera & Audio Tap',
   compact = false,
   listenToCameraFlip = false,
 }: SpywareVideoFeedProps) {
@@ -36,12 +36,12 @@ export function SpywareVideoFeed({
   const [videoUrl, setVideoUrl] = useState<string>('');
   const [urlInputOpen, setUrlInputOpen] = useState(false);
   const [urlDraft, setUrlDraft] = useState('');
-  const [webrtcStatus, setWebrtcStatus] = useState<string>('AWAITING OFFER');
+  const [webrtcStatus, setWebrtcStatus] = useState<string>('Awaiting offer');
   const [hasLiveVideo, setHasLiveVideo] = useState(false);
   const [muted, setMuted] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [bars, setBars] = useState<number[]>(IDLE_BARS);
-  const [dbLabel, setDbLabel] = useState<string>('IDLE');
+  const [dbLabel, setDbLabel] = useState<string>('Idle');
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [reconnectSeq, setReconnectSeq] = useState(0);
   const [lastTargetArrivalMs, setLastTargetArrivalMs] = useState<number>(() =>
@@ -90,14 +90,14 @@ export function SpywareVideoFeed({
       audioCtxRef.current = null;
     }
     setBars(IDLE_BARS);
-    setDbLabel('IDLE');
+    setDbLabel('Idle');
   }, []);
 
   const startAudioMeter = useCallback(
     (stream: MediaStream) => {
       stopAudioMeter();
       if (stream.getAudioTracks().length === 0) {
-        setDbLabel('NO MIC');
+        setDbLabel('No mic');
         return;
       }
       try {
@@ -131,7 +131,7 @@ export function SpywareVideoFeed({
           setDbLabel(`${db} dB`);
         }, 120);
       } catch {
-        setDbLabel('ACTIVE');
+        setDbLabel('Active');
       }
     },
     [stopAudioMeter],
@@ -171,13 +171,13 @@ export function SpywareVideoFeed({
       receiverRef.current = receiver;
       const ignored = ignoreSessionIdRef.current;
       ignoreSessionIdRef.current = '';
-      setWebrtcStatus(ignored ? 'PINGING TARGET...' : 'AWAITING OFFER');
+      setWebrtcStatus(ignored ? 'Pinging target' : 'Awaiting offer');
       syncActions.requestSpywareFeed(remoteFacingRef.current).catch(() => {});
       receiver.start(
         (stream) => {
           setHasLiveVideo(true);
           setLastTargetArrivalMs(Date.now());
-          setWebrtcStatus('LIVE STREAM');
+          setWebrtcStatus('Live stream');
           startAudioMeter(stream);
           if (videoRef.current) {
             videoRef.current.srcObject = stream;
@@ -185,8 +185,8 @@ export function SpywareVideoFeed({
           }
         },
         (state) => {
-          const upper = state.toUpperCase();
-          setWebrtcStatus(upper);
+          const formatted = state.charAt(0).toUpperCase() + state.slice(1);
+          setWebrtcStatus(formatted);
           if (state === 'disconnected' || state === 'failed' || state === 'closed') {
             setHasLiveVideo(false);
             stopAudioMeter();
@@ -208,14 +208,14 @@ export function SpywareVideoFeed({
     remoteFacingRef.current = nextFacing;
     ignoreSessionIdRef.current = currentSignalSessionId;
     setSourceMode('webrtc');
-    setWebrtcStatus('SWITCHING LENS...');
+    setWebrtcStatus('Switching lens');
     setReconnectSeq((s) => s + 1);
   };
 
   const handleReconnect = () => {
     ignoreSessionIdRef.current = currentSignalSessionId;
     setSourceMode('webrtc');
-    setWebrtcStatus('PINGING TARGET...');
+    setWebrtcStatus('Pinging target');
     setReconnectSeq((s) => s + 1);
   };
 
@@ -241,82 +241,96 @@ export function SpywareVideoFeed({
     }
   };
 
-  const isLiveConnected = sourceMode === 'webrtc' && (hasLiveVideo || webrtcStatus === 'CONNECTED');
+  const isLiveConnected =
+    sourceMode === 'webrtc' && (hasLiveVideo || webrtcStatus.toLowerCase() === 'connected');
 
   return (
-    <div className="bg-[#0d131c] border border-slate-800 rounded-xl overflow-hidden flex flex-col h-full">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-800 bg-[#0a0f16]">
-        <div className="flex items-center gap-2.5 min-w-0">
+    <div className="bg-[#111318] border border-white/[0.08] rounded-xl overflow-hidden flex flex-col h-full">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-white/[0.07] bg-[#0D0F13]">
+        <div className="flex items-center gap-3 min-w-0">
           <span
-            className={`inline-flex items-center gap-1.5 text-xs font-mono font-bold shrink-0 ${
-              isLiveConnected ? 'text-red-400' : targetOnline ? 'text-emerald-400' : 'text-slate-400'
+            className={`inline-flex items-center gap-2 text-xs font-medium shrink-0 ${
+              isLiveConnected ? 'text-rose-400' : targetOnline ? 'text-emerald-400' : 'text-zinc-400'
             }`}
           >
             <span
-              className={`w-2 h-2 rounded-full ${
+              className={`w-1.5 h-1.5 rounded-full ${
                 isLiveConnected
-                  ? 'bg-red-500 animate-alarm'
+                  ? 'bg-rose-500 animate-alarm'
                   : targetOnline
-                    ? 'bg-emerald-400 animate-pulse'
-                    : 'bg-slate-600'
+                    ? 'bg-emerald-400'
+                    : 'bg-zinc-600'
               }`}
             />
-            {isLiveConnected ? 'REC ● LIVE' : targetOnline ? 'IMPLANT ONLINE' : 'STANDBY'}
+            {isLiveConnected ? 'Live' : targetOnline ? 'Online' : 'Standby'}
           </span>
-          <span className="text-xs font-mono text-slate-300 truncate">{title}</span>
+          <span className="text-zinc-700" aria-hidden="true">
+            /
+          </span>
+          <span className="text-sm font-medium text-zinc-200 truncate">{title}</span>
         </div>
 
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setSourceMode('webrtc')}
-            className={`px-2 py-1 rounded text-[11px] font-mono font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
-              sourceMode === 'webrtc'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            <Radio className="w-3 h-3" />
-            Live Tap
-          </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center p-0.5 rounded-lg bg-[#090A0D] border border-white/[0.06]">
+            <button
+              type="button"
+              onClick={() => setSourceMode('webrtc')}
+              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                sourceMode === 'webrtc'
+                  ? 'bg-white/[0.1] text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Radio className="w-3.5 h-3.5" />
+              Live Tap
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSourceMode('video');
+                fileInputRef.current?.click();
+              }}
+              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                sourceMode === 'video'
+                  ? 'bg-white/[0.1] text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Clip
+            </button>
+            <button
+              type="button"
+              onClick={() => setUrlInputOpen((o) => !o)}
+              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                urlInputOpen
+                  ? 'bg-white/[0.1] text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Film className="w-3.5 h-3.5" />
+              URL
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={handleSwitchRemoteLens}
-            className="px-2 py-1 rounded text-[11px] font-mono font-semibold bg-slate-800 text-cyan-300 hover:bg-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
-            title="Switch target device front/rear camera remotely"
+            className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            title="Switch target front or rear camera"
           >
-            <SwitchCamera className="w-3 h-3" />
+            <SwitchCamera className="w-3.5 h-3.5 text-zinc-400" />
             {remoteFacing === 'user' ? 'Front' : 'Rear'}
           </button>
+
           <button
             type="button"
             onClick={handleReconnect}
-            className="px-2 py-1 rounded text-[11px] font-mono font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
+            className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             title="Re-request remote target camera stream"
           >
-            <RefreshCw className="w-3 h-3" />
+            <RefreshCw className="w-3.5 h-3.5 text-zinc-400" />
             Sync
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSourceMode('video');
-              fileInputRef.current?.click();
-            }}
-            className={`px-2 py-1 rounded text-[11px] font-mono font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
-              sourceMode === 'video' ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            <Upload className="w-3 h-3" />
-            Clip
-          </button>
-          <button
-            type="button"
-            onClick={() => setUrlInputOpen((o) => !o)}
-            className="px-2 py-1 rounded text-[11px] font-mono font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
-          >
-            <Film className="w-3 h-3" />
-            URL
           </button>
         </div>
       </div>
@@ -330,13 +344,13 @@ export function SpywareVideoFeed({
       />
 
       {urlInputOpen && (
-        <div className="flex items-center gap-2 px-3 py-2 bg-slate-950 border-b border-slate-800">
+        <div className="flex items-center gap-2 px-4 py-2.5 bg-[#090A0D] border-b border-white/[0.07]">
           <input
             type="url"
             value={urlDraft}
             onChange={(e) => setUrlDraft(e.target.value)}
-            placeholder="Paste remote archive .mp4 URL..."
-            className="flex-1 bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs font-mono text-white focus:outline-none focus:border-sky-500"
+            placeholder="Paste video clip URL (.mp4)..."
+            className="flex-1 min-h-[36px] bg-[#111318] border border-white/[0.08] rounded-lg px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500/60"
           />
           <button
             type="button"
@@ -347,14 +361,14 @@ export function SpywareVideoFeed({
                 setUrlInputOpen(false);
               }
             }}
-            className="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white whitespace-nowrap"
+            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white whitespace-nowrap shrink-0 transition-colors"
           >
             Load
           </button>
         </div>
       )}
 
-      <div className={`relative flex-1 bg-black overflow-hidden ${compact ? 'min-h-[195px]' : 'min-h-[300px]'}`}>
+      <div className={`relative flex-1 bg-[#060709] overflow-hidden ${compact ? 'min-h-[240px]' : 'min-h-[420px]'}`}>
         <video
           ref={videoRef}
           src={sourceMode === 'video' ? videoUrl || undefined : undefined}
@@ -366,31 +380,31 @@ export function SpywareVideoFeed({
         />
 
         {((sourceMode === 'webrtc' && !isLiveConnected) || (sourceMode === 'video' && !videoUrl)) && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#06090f]/95 text-center p-4">
-            <div className="w-14 h-14 rounded-full border border-emerald-500/40 flex items-center justify-center mb-3">
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#090A0D]/95 text-center p-6">
+            <div className="w-12 h-12 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mb-4">
               <Radio
-                className={`w-6 h-6 ${targetOnline ? 'text-emerald-400 animate-pulse' : 'text-slate-500'}`}
+                className={`w-5 h-5 ${targetOnline ? 'text-emerald-400' : 'text-zinc-500'}`}
               />
             </div>
-            <p className="font-mono text-sm font-bold text-emerald-300 tracking-wide">
+            <p className="text-sm font-medium text-zinc-100">
               {sourceMode === 'webrtc'
                 ? targetOnline
-                  ? `TARGET ONLINE :: ${webrtcStatus}`
-                  : `TARGET OFFLINE :: ${webrtcStatus}`
-                : 'NO ARCHIVE CLIP LOADED'}
+                  ? `Target online · ${webrtcStatus}`
+                  : `Target offline · ${webrtcStatus}`
+                : 'No archive clip loaded'}
             </p>
-            <p className="text-xs text-slate-400 mt-1.5 max-w-xs">
+            <p className="text-xs text-zinc-400 mt-1.5 max-w-sm leading-relaxed">
               {sourceMode === 'webrtc'
                 ? targetOnline
-                  ? 'Negotiating encrypted P2P video & mic tunnel with target device...'
-                  : 'Awaiting active spyware implant signal from Paolo’s device.'
-                : 'Load a target recording via Clip or URL above.'}
+                  ? 'Negotiating peer-to-peer camera and microphone tunnel with Paolo’s device.'
+                  : 'Waiting for Paolo’s device to connect on any PRION or Facebool route.'
+                : 'Choose a local video file via Clip or paste a stream URL above.'}
             </p>
             {sourceMode === 'webrtc' && (
               <button
                 type="button"
                 onClick={handleReconnect}
-                className="mt-3 px-3.5 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white font-mono text-xs font-bold inline-flex items-center gap-1.5"
+                className="mt-4 min-h-[40px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Ping Target Implant</span>
@@ -399,18 +413,22 @@ export function SpywareVideoFeed({
           </div>
         )}
 
-        <div className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/70 text-[11px] font-mono text-emerald-400 border border-emerald-500/30">
-          {sourceMode === 'webrtc'
-            ? `REMOTE CAM :: ${remoteFacing === 'user' ? 'FRONT' : 'REAR'}`
-            : 'ARCHIVE CLIP'}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
+
+        <div className="absolute bottom-3 left-4 flex items-center gap-2 text-xs text-zinc-200 font-mono">
+          <span>
+            {sourceMode === 'webrtc'
+              ? `Remote Camera · ${remoteFacing === 'user' ? 'Front' : 'Rear'}`
+              : 'Archive Clip'}
+          </span>
         </div>
 
-        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5">
+        <div className="absolute bottom-3 right-4 flex items-center gap-1.5">
           {sourceMode === 'video' && videoUrl && (
             <button
               type="button"
               onClick={togglePlay}
-              className="p-1.5 rounded-lg bg-black/75 border border-slate-700 text-white hover:bg-slate-800"
+              className="w-9 h-9 rounded-lg bg-black/70 backdrop-blur-sm border border-white/[0.12] text-zinc-100 hover:bg-black/90 inline-flex items-center justify-center transition-colors"
               aria-label="Play or pause video"
             >
               {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
@@ -419,7 +437,7 @@ export function SpywareVideoFeed({
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            className="p-1.5 rounded-lg bg-black/75 border border-slate-700 text-white hover:bg-slate-800"
+            className="w-9 h-9 rounded-lg bg-black/70 backdrop-blur-sm border border-white/[0.12] text-zinc-100 hover:bg-black/90 inline-flex items-center justify-center transition-colors"
             aria-label="Toggle mute"
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -427,20 +445,20 @@ export function SpywareVideoFeed({
         </div>
       </div>
 
-      <div className="px-3.5 py-2 bg-[#080c12] border-t border-slate-800 flex items-center gap-3">
-        <span className="text-[11px] font-mono text-emerald-400 shrink-0">MIC TAP</span>
-        <div className="flex-1 flex items-end gap-1 h-5">
+      <div className="px-4 py-2.5 bg-[#0D0F13] border-t border-white/[0.07] flex items-center gap-3">
+        <span className="text-xs text-zinc-400 font-medium shrink-0">Audio Tap</span>
+        <div className="flex-1 flex items-end gap-1 h-4">
           {bars.map((height, idx) => (
             <div
               key={idx}
               style={{ height: `${height}%` }}
-              className={`flex-1 rounded-t-sm transition-all duration-100 ${
-                isLiveConnected ? 'bg-emerald-500/80' : 'bg-slate-700/60'
+              className={`flex-1 rounded-t-xs transition-all duration-100 ${
+                isLiveConnected ? 'bg-emerald-500/80' : 'bg-zinc-700/60'
               }`}
             />
           ))}
         </div>
-        <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">{dbLabel}</span>
+        <span className="text-xs font-mono text-zinc-400 tabular-nums shrink-0">{dbLabel}</span>
       </div>
     </div>
   );

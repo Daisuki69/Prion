@@ -23,6 +23,7 @@ function classifyRoute(pathname: string, search: string): RouteRole {
   if (
     pathname.startsWith('/hub/gab') ||
     pathname === '/gab' ||
+    pathname.startsWith('/gab/') ||
     (pathname === '/facebool' && asRole === 'gab') ||
     pathname === '/hub/cybersecurity' ||
     pathname === '/analyst' ||
