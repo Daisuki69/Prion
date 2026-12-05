@@ -194,28 +194,28 @@ export default function AnalystPage() {
 
   return (
     <div className="min-h-screen bg-[#0b1526] text-slate-100 flex flex-col">
-      <header className="sticky top-0 z-40 bg-[#08101f] border-b border-sky-900/60 px-5 py-3">
-        <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-sky-500/20 border border-sky-400/50 text-sky-300 flex items-center justify-center">
+      <header className="md:sticky md:top-0 z-40 bg-[#08101f] border-b border-sky-900/60 px-4 sm:px-5 py-3">
+        <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-sky-500/20 border border-sky-400/50 text-sky-300 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="text-base font-display font-extrabold tracking-tight text-white">
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-display font-extrabold tracking-tight text-white leading-snug">
                 CYBERCRIME FORENSICS &amp; HONEYPOT OPERATIONS
               </h1>
-              <p className="text-xs font-mono text-sky-300/80 tabular-nums">
+              <p className="text-[11px] sm:text-xs font-mono text-sky-300/80 tabular-nums">
                 CASE FILE #PRN-2026-884 · {simNow.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })} · {simNow.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} PHST
               </p>
             </div>
           </div>
 
-          <nav className="flex items-center gap-1.5 bg-[#0d1b33] p-1 rounded-xl border border-sky-900/60">
+          <nav className="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-1 bg-[#0d1b33] p-1 rounded-xl border border-sky-900/60">
             {(
               [
-                { id: 1, label: '1 · Mobile Forensics', icon: Smartphone },
-                { id: 2, label: '2 · Honeypot Builder', icon: FileKey2 },
-                { id: 3, label: '3 · Stakeout Monitor', icon: Radar },
+                { id: 1, shortLabel: 'Forensics', fullLabel: '1 · Mobile Forensics', icon: Smartphone },
+                { id: 2, shortLabel: 'Honeypot', fullLabel: '2 · Honeypot Builder', icon: FileKey2 },
+                { id: 3, shortLabel: 'Stakeout', fullLabel: '3 · Stakeout Monitor', icon: Radar },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -224,14 +224,15 @@ export default function AnalystPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
+                  className={`min-h-[38px] px-2 sm:px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-colors ${
                     activeTab === tab.id
                       ? 'bg-sky-500 text-slate-950'
                       : 'text-sky-200/80 hover:text-white hover:bg-white/5'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
-                  <span>{tab.label}</span>
+                  <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <span className="hidden sm:inline">{tab.fullLabel}</span>
                 </button>
               );
             })}
@@ -516,7 +517,7 @@ export default function AnalystPage() {
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              <div className="lg:col-span-7 bg-[#070e1a] border border-sky-900/70 rounded-2xl overflow-hidden aspect-[760/480] flex items-center justify-center">
+              <div className="lg:col-span-7 bg-[#060c17] border border-sky-900/70 rounded-2xl overflow-hidden aspect-[760/520] flex items-center justify-center">
                 <StakeoutRadarMap stage={stage} />
               </div>
 

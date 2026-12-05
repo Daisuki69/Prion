@@ -68,6 +68,22 @@ export function GoobleCommuteMap({
   );
 }
 
+const RADAR_TICKS = Array.from({ length: 36 }, (_, idx) => {
+  const deg = idx * 10;
+  const rad = (deg * Math.PI) / 180;
+  const isMajor = deg % 30 === 0;
+  const inner = isMajor ? 170 : 175;
+  const outer = 180;
+  return {
+    deg,
+    isMajor,
+    x1: Number((Math.cos(rad) * inner).toFixed(2)),
+    y1: Number((Math.sin(rad) * inner).toFixed(2)),
+    x2: Number((Math.cos(rad) * outer).toFixed(2)),
+    y2: Number((Math.sin(rad) * outer).toFixed(2)),
+  };
+});
+
 export function StakeoutRadarMap({ stage }: { stage: 0 | 1 | 2 }) {
   const pinColor = stage === 2 ? '#ef4444' : stage === 1 ? '#f59e0b' : '#38bdf8';
   const pinLabel =
@@ -78,93 +94,132 @@ export function StakeoutRadarMap({ stage }: { stage: 0 | 1 | 2 }) {
         : 'STANDBY — MONITORING METRO MANILA';
 
   return (
-    <svg viewBox="0 0 760 480" className="w-full h-full" role="img" aria-label="Cybercrime Stakeout Tracking Radar">
+    <svg
+      viewBox="0 0 760 520"
+      className="w-full h-full block"
+      role="img"
+      aria-label="Cybercrime Stakeout Tracking Radar"
+    >
       <defs>
-        <radialGradient id="radarBg" cx="50%" cy="50%" r="55%">
-          <stop offset="0%" stopColor="#132542" />
-          <stop offset="100%" stopColor="#070e1a" />
+        <radialGradient id="radarBg" cx="50%" cy="43%" r="54%">
+          <stop offset="0%" stopColor="#13294b" />
+          <stop offset="65%" stopColor="#0a1629" />
+          <stop offset="100%" stopColor="#060c17" />
         </radialGradient>
-        <linearGradient id="sweepGrad" x1="50%" y1="100%" x2="50%" y2="0%">
-          <stop offset="0%" stopColor={pinColor} stopOpacity="0.38" />
+        <linearGradient id="sweepGrad" gradientUnits="userSpaceOnUse" x1="150" y1="0" x2="100" y2="-120">
+          <stop offset="0%" stopColor={pinColor} stopOpacity="0.44" />
+          <stop offset="55%" stopColor={pinColor} stopOpacity="0.14" />
           <stop offset="100%" stopColor={pinColor} stopOpacity="0" />
         </linearGradient>
       </defs>
 
-      <rect width="760" height="480" fill="url(#radarBg)" />
+      <rect width="760" height="520" fill="url(#radarBg)" />
 
-      <g stroke="#1e3a5f" strokeWidth="1" opacity="0.55">
-        {[60, 120, 180, 240, 300, 360, 420].map((y) => (
+      <g stroke="#1e3a5f" strokeWidth="1" opacity="0.28">
+        {[65, 145, 225, 305, 385].map((y) => (
           <line key={`h-${y}`} x1="0" y1={y} x2="760" y2={y} />
         ))}
-        {[80, 160, 240, 320, 400, 480, 560, 640, 720].map((x) => (
-          <line key={`v-${x}`} x1={x} y1="0" x2={x} y2="480" />
+        {[140, 220, 300, 380, 460, 540, 620].map((x) => (
+          <line key={`v-${x}`} x1={x} y1="0" x2={x} y2="440" />
         ))}
       </g>
 
-      <g stroke="#294c78" strokeWidth="2.5" fill="none" opacity="0.7">
-        <path d="M 40 420 Q 210 310 380 250 T 720 95" />
-        <path d="M 90 60 L 340 230 L 670 390" />
-        <path d="M 180 460 L 380 250 L 530 40" />
-        <path d="M 20 210 Q 260 220 450 280 T 740 310" />
-        <path d="M 150 90 Q 170 250 140 420" stroke="#1d4ed8" strokeWidth="10" opacity="0.22" />
-      </g>
+      <g transform="translate(380, 225)">
+        <circle r="180" fill="#071121" fillOpacity="0.45" stroke={pinColor} strokeOpacity="0.42" strokeWidth="1.5" />
+        <circle r="120" fill="none" stroke={pinColor} strokeOpacity="0.24" strokeWidth="1.2" />
+        <circle r="60" fill="none" stroke={pinColor} strokeOpacity="0.24" strokeWidth="1.2" />
+        <circle r="150" fill="none" stroke={pinColor} strokeOpacity="0.14" strokeWidth="1" strokeDasharray="4 6" />
 
-      <g transform="translate(380, 240)">
-        <circle r="70" fill="none" stroke={pinColor} strokeOpacity="0.28" strokeWidth="1.2" />
-        <circle r="140" fill="none" stroke={pinColor} strokeOpacity="0.22" strokeWidth="1.2" />
-        <circle r="210" fill="none" stroke={pinColor} strokeOpacity="0.16" strokeWidth="1.2" strokeDasharray="6 6" />
-        <line x1="-220" y1="0" x2="220" y2="0" stroke={pinColor} strokeOpacity="0.2" />
-        <line x1="0" y1="-220" x2="0" y2="220" stroke={pinColor} strokeOpacity="0.2" />
+        <line x1="-180" y1="0" x2="180" y2="0" stroke={pinColor} strokeOpacity="0.2" strokeWidth="1" />
+        <line x1="0" y1="-180" x2="0" y2="180" stroke={pinColor} strokeOpacity="0.2" strokeWidth="1" />
+
+        {RADAR_TICKS.map((t) => (
+          <line
+            key={t.deg}
+            x1={t.x1}
+            y1={t.y1}
+            x2={t.x2}
+            y2={t.y2}
+            stroke={pinColor}
+            strokeOpacity={t.isMajor ? 0.55 : 0.25}
+            strokeWidth={t.isMajor ? 1.5 : 1}
+          />
+        ))}
+
         <g>
           <animateTransform
             attributeName="transform"
             type="rotate"
             from="0 0 0"
             to="360 0 0"
-            dur="4.5s"
+            dur="4s"
             repeatCount="indefinite"
           />
-          <path d="M 0 0 L 210 0 A 210 210 0 0 0 148.5 -148.5 Z" fill="url(#sweepGrad)" />
-          <line x1="0" y1="0" x2="210" y2="0" stroke={pinColor} strokeWidth="2" strokeOpacity="0.85" />
+          <path d="M 0 0 L 180 0 A 180 180 0 0 0 115.7 -137.9 Z" fill="url(#sweepGrad)" />
+          <line x1="0" y1="0" x2="180" y2="0" stroke={pinColor} strokeWidth="2.4" strokeOpacity="0.95" />
         </g>
+
+        <circle r="8" fill={pinColor} opacity="0.22" />
         <circle r="4" fill={pinColor} />
       </g>
 
-      <text x="165" y="135" fill="#64748b" fontSize="11" fontFamily="JetBrains Mono, monospace">
-        MANILA BAY
-      </text>
-      <text x="515" y="130" fill="#64748b" fontSize="11" fontFamily="JetBrains Mono, monospace">
-        ORTIGAS SECTOR
-      </text>
-      <text x="485" y="340" fill="#64748b" fontSize="11" fontFamily="JetBrains Mono, monospace">
-        BGC / TAGUIG
-      </text>
-      <text x="275" y="355" fill="#64748b" fontSize="11" fontFamily="JetBrains Mono, monospace">
-        MAKATI CBD
-      </text>
+      <g fill="#7dd3fc" opacity="0.7" fontSize="12" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        <text x="380" y="34" textAnchor="middle">N</text>
+        <text x="380" y="424" textAnchor="middle">S</text>
+        <text x="576" y="229" textAnchor="start">E</text>
+        <text x="184" y="229" textAnchor="end">W</text>
+      </g>
+
+      <g fill="#64748b" fontSize="11" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+        <text x="386" y="177">5 KM</text>
+        <text x="386" y="117">10 KM</text>
+        <text x="386" y="61">15 KM</text>
+      </g>
+
+      <g fill="#64748b" fontSize="12" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+        <text x="28" y="42">SECTOR NW · MANILA BAY</text>
+        <text x="732" y="42" textAnchor="end">SECTOR NE · ORTIGAS</text>
+        <text x="28" y="418">SECTOR SW · MAKATI CBD</text>
+        <text x="732" y="418" textAnchor="end">SECTOR SE · BGC / TAGUIG</text>
+      </g>
 
       {stage >= 1 && (
-        <g transform="translate(430, 225)">
-          <circle r="16" fill={pinColor} opacity="0.32">
-            <animate attributeName="r" values="14;58;14" dur={stage === 2 ? '0.9s' : '1.8s'} repeatCount="indefinite" />
-            <animate attributeName="opacity" values="0.48;0.04;0.48" dur={stage === 2 ? '0.9s' : '1.8s'} repeatCount="indefinite" />
-          </circle>
-          <circle r="24" fill="none" stroke={pinColor} strokeWidth="2" strokeDasharray="5 4" />
-          <circle r="8" fill={pinColor} stroke="#ffffff" strokeWidth="2.5" />
-          <line x1="12" y1="-12" x2="54" y2="-48" stroke={pinColor} strokeWidth="1.5" />
-          <rect x="54" y="-76" width="235" height="44" rx="6" fill="#070e1a" stroke={pinColor} strokeWidth="1.5" />
-          <text x="66" y="-56" fill={pinColor} fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        <g>
+          <line
+            x1="380"
+            y1="225"
+            x2="448"
+            y2="186"
+            stroke={pinColor}
+            strokeWidth="1.5"
+            strokeDasharray="4 4"
+            opacity="0.75"
+          />
+          <g transform="translate(448, 186)">
+            <circle r="14" fill={pinColor} opacity="0.32">
+              <animate attributeName="r" values="10;42;10" dur={stage === 2 ? '0.9s' : '1.8s'} repeatCount="indefinite" />
+              <animate attributeName="opacity" values="0.48;0.04;0.48" dur={stage === 2 ? '0.9s' : '1.8s'} repeatCount="indefinite" />
+            </circle>
+            <circle r="20" fill="none" stroke={pinColor} strokeWidth="2" strokeDasharray="5 4" />
+            <circle r="7" fill={pinColor} stroke="#ffffff" strokeWidth="2.5" />
+          </g>
+          <line x1="460" y1="174" x2="496" y2="138" stroke={pinColor} strokeWidth="1.5" />
+          <rect x="496" y="84" width="240" height="54" rx="8" fill="#070e1a" fillOpacity="0.96" stroke={pinColor} strokeWidth="1.5" />
+          <text x="510" y="107" fill={pinColor} fontSize="12" fontWeight="700" fontFamily="JetBrains Mono, monospace">
             {stage === 2 ? 'ALERT: CANARY TRIGGERED' : 'TARGET DEVICE LOCKED'}
           </text>
-          <text x="66" y="-40" fill="#e2e8f0" fontSize="11" fontFamily="JetBrains Mono, monospace">
+          <text x="510" y="126" fill="#e2e8f0" fontSize="11.5" fontFamily="JetBrains Mono, monospace">
             {stage === 2 ? 'Payroll_Database_2026.xlsx' : 'USB HWID + Wi-Fi BSSID Pin'}
           </text>
         </g>
       )}
 
-      <rect x="18" y="424" width="390" height="36" rx="6" fill="#070e1a" fillOpacity="0.9" stroke={pinColor} strokeOpacity="0.5" />
-      <text x="32" y="447" fill={pinColor} fontSize="12" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+      <rect x="20" y="456" width="720" height="44" rx="8" fill="#071121" fillOpacity="0.95" stroke={pinColor} strokeOpacity="0.45" />
+      <text x="36" y="483" fill={pinColor} fontSize="14" fontWeight="700" fontFamily="JetBrains Mono, monospace">
         {pinLabel}
+      </text>
+      <text x="724" y="483" textAnchor="end" fill="#94a3b8" fontSize="12" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+        RANGE 15 KM · SECTOR 04
       </text>
     </svg>
   );

@@ -1,6 +1,37 @@
 import { syncEngine } from './sync';
 import type { IceCandidatePayload, PrionDatabaseState } from './types';
 
+let activeViewerCount = 0;
+const viewerListeners = new Set<(active: boolean) => void>();
+
+export function hasLocalCameraViewer(): boolean {
+  return activeViewerCount > 0;
+}
+
+export function registerCameraViewer(): () => void {
+  activeViewerCount += 1;
+  if (activeViewerCount === 1) {
+    viewerListeners.forEach((cb) => cb(true));
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeViewerCount = Math.max(0, activeViewerCount - 1);
+    if (activeViewerCount === 0) {
+      viewerListeners.forEach((cb) => cb(false));
+    }
+  };
+}
+
+export function subscribeCameraViewer(listener: (active: boolean) => void): () => void {
+  viewerListeners.add(listener);
+  listener(activeViewerCount > 0);
+  return () => {
+    viewerListeners.delete(listener);
+  };
+}
+
 const RTC_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
@@ -192,15 +223,17 @@ export class WebRTCReceiver {
   public start(
     onStream: (stream: MediaStream) => void,
     onStateChange?: (state: string) => void,
-    options?: { ignoreSessionId?: string },
+    options?: { ignoreSessionId?: string; ignoreAnswered?: boolean },
   ): void {
     this.stop();
     const ignored = options?.ignoreSessionId || '';
+    const ignoreAnswered = Boolean(options?.ignoreAnswered);
 
     this.unsub = syncEngine.subscribeState((state: PrionDatabaseState) => {
       const sig = state.webrtc.signal;
       if (!sig.sessionId || !sig.offer) return;
       if (ignored && sig.sessionId === ignored) return;
+      if (ignoreAnswered && sig.answer && sig.sessionId !== this.activeSessionId) return;
 
       if (sig.sessionId !== this.activeSessionId) {
         this.activeSessionId = sig.sessionId;

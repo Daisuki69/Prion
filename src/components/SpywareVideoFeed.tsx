@@ -11,7 +11,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { syncActions, useSyncState } from '../lib/sync';
-import { WebRTCReceiver } from '../lib/webrtc';
+import { WebRTCReceiver, registerCameraViewer } from '../lib/webrtc';
 
 interface SpywareVideoFeedProps {
   title?: string;
@@ -141,6 +141,19 @@ export function SpywareVideoFeed({
   );
 
   useEffect(() => {
+    if (sourceMode !== 'webrtc') return;
+    return registerCameraViewer();
+  }, [sourceMode]);
+
+  useEffect(() => {
+    if (sourceMode !== 'webrtc' || hasLiveVideo) return;
+    const id = window.setInterval(() => {
+      syncActions.requestSpywareFeed(remoteFacingRef.current).catch(() => {});
+    }, 8000);
+    return () => window.clearInterval(id);
+  }, [sourceMode, hasLiveVideo]);
+
+  useEffect(() => {
     const cleanup = () => {
       if (receiverRef.current) {
         receiverRef.current.stop();
@@ -184,7 +197,7 @@ export function SpywareVideoFeed({
             stopAudioMeter();
           }
         },
-        ignored ? { ignoreSessionId: ignored } : undefined,
+        { ignoreSessionId: ignored || undefined, ignoreAnswered: true },
       );
     } else if (sourceMode === 'video') {
       if (videoRef.current) {
@@ -392,8 +405,8 @@ export function SpywareVideoFeed({
             <p className="text-xs text-zinc-400 mt-1.5 max-w-sm leading-relaxed">
               {sourceMode === 'webrtc'
                 ? targetOnline
-                  ? 'Negotiating peer-to-peer camera and microphone tunnel with Paolo’s device.'
-                  : 'Waiting for Paolo’s device to connect on any PRION or Facebool route.'
+                  ? 'Negotiating peer-to-peer camera and microphone tunnel with Target device.'
+                  : 'Waiting for Target device to respond.'
                 : 'Choose a local video file via Clip or paste a stream URL above.'}
             </p>
             {sourceMode === 'webrtc' && (
