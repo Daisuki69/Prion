@@ -151,6 +151,11 @@ export default function DirectorPage() {
       },
     );
 
+  const handleResetFaceboolChat = () =>
+    fire('Reset Facebool Chat', async () => {
+      await syncActions.resetFaceboolChat();
+    });
+
   const handleResetScene11 = () =>
     fire('Reset Phish & Lockout State', async () => {
       await syncActions.resetScene11Victims();
@@ -413,7 +418,15 @@ export default function DirectorPage() {
           <h2 className="text-sm font-display font-bold text-slate-400 tracking-wide">
             RESETS
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={handleResetFaceboolChat}
+              className="min-h-[54px] px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+            >
+              <RotateCcw className="w-4 h-4 text-emerald-400" />
+              Reset Facebool Chat
+            </button>
             <button
               type="button"
               onClick={handleResetScene11}

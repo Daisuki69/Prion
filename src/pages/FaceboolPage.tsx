@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   Camera,
   Eye,
   EyeOff,
@@ -10,6 +11,10 @@ import {
   MapPin,
   MessageCircle,
   MessageSquare,
+  PenLine,
+  Phone,
+  PhoneOff,
+  Search,
   Send,
   Share2,
   ThumbsUp,
@@ -60,6 +65,92 @@ type FeedEntry =
   | { kind: 'live'; post: FaceboolPost; suggestedForGab?: boolean }
   | { kind: 'ambient'; post: AmbientPost };
 
+type MessengerThreadId = 'parents' | 'staffGc' | 'coworker1';
+
+interface MessengerBubble {
+  id: string;
+  sender: 'paolo' | 'other';
+  senderName: string;
+  initials: string;
+  avatarBg: string;
+  text: string;
+  timestamp?: number;
+  timeLabel?: string;
+  urgent?: boolean;
+  isNew?: boolean;
+}
+
+const INITIAL_PARENTS_MESSAGES: MessengerBubble[] = [
+  {
+    id: 'p-init-1',
+    sender: 'other',
+    senderName: 'Mama',
+    initials: 'MA',
+    avatarBg: 'bg-rose-500',
+    text: 'Nak nakarating ka na sa office?',
+    timeLabel: '8:42 AM',
+  },
+];
+
+const INITIAL_GC_MESSAGES: MessengerBubble[] = [
+  {
+    id: 'gc-init-1',
+    sender: 'other',
+    senderName: 'IT Admin',
+    initials: 'IT',
+    avatarBg: 'bg-slate-700',
+    text: 'Good morning team! Reminder to log all Q2 workstation tickets before 5 PM.',
+    timeLabel: '8:30 AM',
+  },
+  {
+    id: 'gc-init-2',
+    sender: 'other',
+    senderName: 'Mark (HR)',
+    initials: 'MH',
+    avatarBg: 'bg-indigo-600',
+    text: 'Welcome aboard to our new IT Helpdesk intern @Paolo!',
+    timeLabel: '8:45 AM',
+  },
+];
+
+const GC_PANIC_SCRIPT: Omit<MessengerBubble, 'id' | 'timestamp' | 'timeLabel' | 'isNew'>[] = [
+  {
+    sender: 'other',
+    senderName: 'Mark (HR)',
+    initials: 'MH',
+    avatarBg: 'bg-indigo-600',
+    text: '@Paolo bro ano tong urgent re-verification link na sinend mo??',
+    urgent: true,
+  },
+  {
+    sender: 'other',
+    senderName: 'Jessa (Ops)',
+    initials: 'JO',
+    avatarBg: 'bg-amber-600',
+    text: 'Na-lock out work account ko pagka-submit ko!!',
+    urgent: true,
+  },
+  {
+    sender: 'other',
+    senderName: 'Ken (Dev)',
+    initials: 'KD',
+    avatarBg: 'bg-teal-600',
+    text: '@Paolo na-hack ka ba?! Nagpalit bigla password ko!',
+    urgent: true,
+  },
+  {
+    sender: 'other',
+    senderName: 'IT Supervisor',
+    initials: 'IS',
+    avatarBg: 'bg-rose-600',
+    text: '@Paolo report to IT office NOW. Freezing your credentials.',
+    urgent: true,
+  },
+];
+
+const QUICK_FILL_PARENTS = 'Opo Ma, nasa desk ko na po! First day ko na sa PRION Inc.';
+const QUICK_FILL_GC = 'Hindi ako nagsend niyan!! Wait lang guys!';
+
 function formatSimTimestamp(ms: number, simNow: Date, simEnabled: boolean): string {
   const d = new Date(ms);
   const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -68,6 +159,13 @@ function formatSimTimestamp(ms: number, simNow: Date, simEnabled: boolean): stri
   }
   const dateStr = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
   return `${dateStr} · ${timeStr}`;
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
 export default function FaceboolPage() {
@@ -98,18 +196,64 @@ export default function FaceboolPage() {
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [ambientExtraComments, setAmbientExtraComments] = useState<Record<string, AmbientComment[]>>({});
 
-  const [activeThread, setActiveThread] = useState<'parents' | 'coworker1'>('parents');
+  const [activeThread, setActiveThread] = useState<MessengerThreadId>('parents');
+  const [mobileChatOpen, setMobileChatOpen] = useState(true);
+  const [messengerQuery, setMessengerQuery] = useState('');
   const [draftMessage, setDraftMessage] = useState('');
+
+  const [localParentsMessages, setLocalParentsMessages] = useState<MessengerBubble[]>(INITIAL_PARENTS_MESSAGES);
+  const [gcMessages, setGcMessages] = useState<MessengerBubble[]>(INITIAL_GC_MESSAGES);
+  const [mamaTyping, setMamaTyping] = useState(false);
+  const [unreadCounts, setUnreadCounts] = useState<Record<MessengerThreadId, number>>({
+    parents: 0,
+    staffGc: 0,
+    coworker1: 0,
+  });
+  const [callState, setCallState] = useState<'idle' | 'ringing' | 'connected'>('idle');
+  const [callSeconds, setCallSeconds] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastGooblePingRef = useRef<number>(state.events.goobleAlert.pingedAt);
   const lastParentMsgCountRef = useRef<number>(Object.keys(state.facebool.messages.parents).length);
   const lastCoworkerMsgCountRef = useRef<number>(Object.keys(state.facebool.messages.coworker1).length);
+  const lastChatResetAtRef = useRef<number>(
+    state.facebool.liveTyping.thread === '' && state.facebool.liveTyping.text === ''
+      ? state.facebool.liveTyping.updatedAt
+      : 0,
+  );
   const typingTimerRef = useRef<number | null>(null);
   const autoCommentTimersRef = useRef<number[]>([]);
+  const scriptTimersRef = useRef<number[]>([]);
+  const parentsReplyFiredRef = useRef(false);
+  const gcCascadeFiredRef = useRef(false);
+  const activeThreadRef = useRef<MessengerThreadId>(activeThread);
+  const mobileChatOpenRef = useRef<boolean>(mobileChatOpen);
+  const activeViewRef = useRef<'feed' | 'messenger'>(activeView);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
+  activeThreadRef.current = activeThread;
+  mobileChatOpenRef.current = mobileChatOpen;
+  activeViewRef.current = activeView;
+
   const profile = PROFILES[activeRole];
+
+  const clearScriptTimers = useCallback(() => {
+    scriptTimersRef.current.forEach((id) => window.clearTimeout(id));
+    scriptTimersRef.current = [];
+  }, []);
+
+  const resetScriptedMessenger = useCallback(() => {
+    clearScriptTimers();
+    parentsReplyFiredRef.current = false;
+    gcCascadeFiredRef.current = false;
+    setLocalParentsMessages(INITIAL_PARENTS_MESSAGES);
+    setGcMessages(INITIAL_GC_MESSAGES);
+    setMamaTyping(false);
+    setUnreadCounts({ parents: 0, staffGc: 0, coworker1: 0 });
+    setCallState('idle');
+    setCallSeconds(0);
+    setDraftMessage('');
+  }, [clearScriptTimers]);
 
   useEffect(() => {
     const param = searchParams.get('as');
@@ -129,8 +273,25 @@ export default function FaceboolPage() {
     return () => {
       autoCommentTimersRef.current.forEach((id) => window.clearTimeout(id));
       autoCommentTimersRef.current = [];
+      clearScriptTimers();
     };
-  }, []);
+  }, [clearScriptTimers]);
+
+  useEffect(() => {
+    if (callState !== 'connected') return;
+    const id = window.setInterval(() => {
+      setCallSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [callState]);
+
+  useEffect(() => {
+    const lt = state.facebool.liveTyping;
+    if (lt.thread === '' && lt.text === '' && lt.updatedAt > 0 && lt.updatedAt !== lastChatResetAtRef.current) {
+      lastChatResetAtRef.current = lt.updatedAt;
+      resetScriptedMessenger();
+    }
+  }, [state.facebool.liveTyping, resetScriptedMessenger]);
 
   const livePosts = useMemo(() => {
     return Object.values(state.facebool.posts).sort((a, b) => b.createdAt - a.createdAt);
@@ -169,15 +330,58 @@ export default function FaceboolPage() {
     return [...before, ...organicLiveEntries, ...after];
   }, [activeRole, livePosts]);
 
-  const parentMessages = useMemo(() => {
+  const syncedParentMessages = useMemo(() => {
     return Object.values(state.facebool.messages.parents).sort((a, b) => a.timestamp - b.timestamp);
   }, [state.facebool.messages.parents]);
+
+  const parentBubbles = useMemo<MessengerBubble[]>(() => {
+    const extraSynced: MessengerBubble[] = syncedParentMessages
+      .filter(
+        (m) =>
+          !(
+            m.sender === 'paolo' &&
+            localParentsMessages.some(
+              (lm) =>
+                lm.sender === 'paolo' &&
+                lm.text === m.text &&
+                Math.abs((lm.timestamp ?? 0) - m.timestamp) < 15000,
+            )
+          ),
+      )
+      .map((m) => ({
+        id: m.id,
+        sender: m.sender,
+        senderName: m.senderName,
+        initials: m.sender === 'paolo' ? 'PS' : getInitials(m.senderName),
+        avatarBg: m.sender === 'paolo' ? 'bg-[#1877f2]' : 'bg-rose-500',
+        text: m.text,
+        timestamp: m.timestamp,
+      }));
+    return [...localParentsMessages, ...extraSynced];
+  }, [localParentsMessages, syncedParentMessages]);
 
   const coworkerMessages = useMemo(() => {
     return Object.values(state.facebool.messages.coworker1).sort((a, b) => a.timestamp - b.timestamp);
   }, [state.facebool.messages.coworker1]);
 
-  const activeMessages = activeThread === 'parents' ? parentMessages : coworkerMessages;
+  const coworkerBubbles = useMemo<MessengerBubble[]>(() => {
+    return coworkerMessages.map((m) => ({
+      id: m.id,
+      sender: m.sender,
+      senderName: m.senderName,
+      initials: m.sender === 'paolo' ? 'PS' : getInitials(m.senderName),
+      avatarBg: m.sender === 'paolo' ? 'bg-[#1877f2]' : 'bg-indigo-600',
+      text: m.text,
+      timestamp: m.timestamp,
+    }));
+  }, [coworkerMessages]);
+
+  const activeMessages =
+    activeThread === 'parents'
+      ? parentBubbles
+      : activeThread === 'staffGc'
+        ? gcMessages
+        : coworkerBubbles;
 
   useEffect(() => {
     if (activeRole !== 'paolo') return;
@@ -196,8 +400,8 @@ export default function FaceboolPage() {
   }, [state.events.goobleAlert, activeRole]);
 
   useEffect(() => {
-    if (activeRole === 'paolo' && parentMessages.length > lastParentMsgCountRef.current) {
-      const latest = parentMessages[parentMessages.length - 1];
+    if (activeRole === 'paolo' && syncedParentMessages.length > lastParentMsgCountRef.current) {
+      const latest = syncedParentMessages[syncedParentMessages.length - 1];
       if (latest && latest.sender === 'other') {
         fireOsNotification({
           app: 'Facebool',
@@ -208,17 +412,22 @@ export default function FaceboolPage() {
             setLoggedIn(true);
             setActiveView('messenger');
             setActiveThread('parents');
+            setMobileChatOpen(true);
+            setUnreadCounts((prev) => ({ ...prev, parents: 0 }));
           },
         });
       }
     }
-    lastParentMsgCountRef.current = parentMessages.length;
-  }, [parentMessages, activeRole]);
+    lastParentMsgCountRef.current = syncedParentMessages.length;
+  }, [syncedParentMessages, activeRole]);
 
   useEffect(() => {
     if (activeRole === 'paolo' && coworkerMessages.length > lastCoworkerMsgCountRef.current) {
       const latest = coworkerMessages[coworkerMessages.length - 1];
       if (latest && latest.sender === 'other') {
+        if (activeViewRef.current !== 'messenger' || activeThreadRef.current !== 'coworker1' || !mobileChatOpenRef.current) {
+          setUnreadCounts((prev) => ({ ...prev, coworker1: prev.coworker1 + 1 }));
+        }
         fireOsNotification({
           app: 'Facebool',
           title: latest.senderName,
@@ -228,6 +437,8 @@ export default function FaceboolPage() {
             setLoggedIn(true);
             setActiveView('messenger');
             setActiveThread('coworker1');
+            setMobileChatOpen(true);
+            setUnreadCounts((prev) => ({ ...prev, coworker1: 0 }));
           },
         });
       }
@@ -239,7 +450,65 @@ export default function FaceboolPage() {
     if (activeView === 'messenger') {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [activeMessages.length, activeView, activeThread]);
+  }, [activeMessages.length, mamaTyping, activeView, activeThread, mobileChatOpen]);
+
+  const triggerGcCascade = useCallback(() => {
+    if (gcCascadeFiredRef.current) return;
+    gcCascadeFiredRef.current = true;
+
+    GC_PANIC_SCRIPT.forEach((step, idx) => {
+      const tid = window.setTimeout(() => {
+        const msg: MessengerBubble = {
+          ...step,
+          id: `gc-panic-${idx}-${Date.now()}`,
+          timestamp: getSimulatedTimestamp(),
+          isNew: true,
+        };
+        setGcMessages((prev) => [...prev, msg]);
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          try {
+            navigator.vibrate(55);
+          } catch {}
+        }
+        if (
+          activeViewRef.current !== 'messenger' ||
+          activeThreadRef.current !== 'staffGc' ||
+          !mobileChatOpenRef.current
+        ) {
+          setUnreadCounts((prev) => ({ ...prev, staffGc: prev.staffGc + 1 }));
+        }
+      }, idx * 750);
+      scriptTimersRef.current.push(tid);
+    });
+
+    const callTid = window.setTimeout(() => {
+      setCallState('ringing');
+      setCallSeconds(0);
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try {
+          navigator.vibrate([120, 80, 120]);
+        } catch {}
+      }
+    }, (GC_PANIC_SCRIPT.length - 1) * 750 + 1500);
+    scriptTimersRef.current.push(callTid);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (
+        e.code === 'Space' &&
+        activeViewRef.current === 'messenger' &&
+        activeThreadRef.current === 'staffGc'
+      ) {
+        e.preventDefault();
+        triggerGcCascade();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [triggerGcCascade]);
 
   const enterAsProfile = (role: ProfileRole) => {
     setActiveRole(role);
@@ -342,24 +611,170 @@ export default function FaceboolPage() {
     }));
   };
 
+  const getThreadTypingLabel = (thread: MessengerThreadId): string => {
+    if (thread === 'parents') return 'Mama & Papa';
+    if (thread === 'staffGc') return 'PRION Inc. – All Staff GC';
+    return 'Marco Reyes';
+  };
+
   const handleDraftChange = (value: string) => {
     setDraftMessage(value);
     if (typingTimerRef.current) {
       window.clearTimeout(typingTimerRef.current);
     }
+    const label = getThreadTypingLabel(activeThread);
     typingTimerRef.current = window.setTimeout(() => {
-      syncActions.setLiveTyping(activeThread === 'parents' ? 'Mama & Papa' : 'Marco Reyes', value);
+      void syncActions.setLiveTyping(label, value).catch(() => {});
     }, 90);
   };
 
-  const handleSendMessage = async (e: React.FormEvent) => {
+  const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draftMessage.trim()) return;
     const text = draftMessage.trim();
+    if (!text) return;
+
+    const nowTs = getSimulatedTimestamp();
+    const label = getThreadTypingLabel(activeThread);
     setDraftMessage('');
-    await syncActions.setLiveTyping(activeThread === 'parents' ? 'Mama & Papa' : 'Marco Reyes', '');
-    await syncActions.sendFaceboolMessage(activeThread, 'paolo', 'Paolo Santos', text);
+    void syncActions.setLiveTyping(label, '').catch(() => {});
+
+    if (activeThread === 'parents') {
+      setLocalParentsMessages((prev) => [
+        ...prev,
+        {
+          id: `p-local-${nowTs}`,
+          sender: 'paolo',
+          senderName: 'Paolo Santos',
+          initials: 'PS',
+          avatarBg: 'bg-[#1877f2]',
+          text,
+          timestamp: nowTs,
+          isNew: true,
+        },
+      ]);
+      void syncActions.sendFaceboolMessage('parents', 'paolo', 'Paolo Santos', text).catch(() => {});
+
+      if (!parentsReplyFiredRef.current) {
+        parentsReplyFiredRef.current = true;
+
+        const t1 = window.setTimeout(() => {
+          setMamaTyping(true);
+        }, 800);
+
+        const t2 = window.setTimeout(() => {
+          setMamaTyping(false);
+          setLocalParentsMessages((prev) => [
+            ...prev,
+            {
+              id: `mama-reply-${Date.now()}`,
+              sender: 'other',
+              senderName: 'Mama',
+              initials: 'MA',
+              avatarBg: 'bg-rose-500',
+              text: "Proud kami sa'yo nak!! Galingan mo sa PRION Inc. ha, wag magpapagutom.",
+              timestamp: getSimulatedTimestamp(),
+              isNew: true,
+            },
+          ]);
+          if (
+            activeViewRef.current !== 'messenger' ||
+            activeThreadRef.current !== 'parents' ||
+            !mobileChatOpenRef.current
+          ) {
+            setUnreadCounts((prev) => ({ ...prev, parents: prev.parents + 1 }));
+          }
+        }, 2000);
+
+        const t3 = window.setTimeout(() => {
+          setLocalParentsMessages((prev) => [
+            ...prev,
+            {
+              id: `papa-reply-${Date.now()}`,
+              sender: 'other',
+              senderName: 'Papa',
+              initials: 'PA',
+              avatarBg: 'bg-sky-600',
+              text: 'Congrats nak! Ingat palagi.',
+              timestamp: getSimulatedTimestamp(),
+              isNew: true,
+            },
+          ]);
+          if (
+            activeViewRef.current !== 'messenger' ||
+            activeThreadRef.current !== 'parents' ||
+            !mobileChatOpenRef.current
+          ) {
+            setUnreadCounts((prev) => ({ ...prev, parents: prev.parents + 1 }));
+          }
+        }, 2700);
+
+        scriptTimersRef.current.push(t1, t2, t3);
+      }
+      return;
+    }
+
+    if (activeThread === 'staffGc') {
+      setGcMessages((prev) => [
+        ...prev,
+        {
+          id: `gc-paolo-${nowTs}`,
+          sender: 'paolo',
+          senderName: 'Paolo Santos',
+          initials: 'PS',
+          avatarBg: 'bg-[#1877f2]',
+          text,
+          timestamp: nowTs,
+          isNew: true,
+        },
+      ]);
+      return;
+    }
+
+    void syncActions.sendFaceboolMessage('coworker1', 'paolo', 'Paolo Santos', text).catch(() => {});
   };
+
+  const totalUnread = unreadCounts.parents + unreadCounts.staffGc + unreadCounts.coworker1;
+  const totalOtherUnread = totalUnread - unreadCounts[activeThread];
+  const formattedCallDuration = `${String(Math.floor(callSeconds / 60)).padStart(2, '0')}:${String(
+    callSeconds % 60,
+  ).padStart(2, '0')}`;
+
+  const messengerThreads: Array<{
+    id: MessengerThreadId;
+    name: string;
+    subtitle: string;
+    initials: string;
+    avatarBg: string;
+    messages: MessengerBubble[];
+  }> = [
+    {
+      id: 'parents',
+      name: 'Mama & Papa',
+      subtitle: 'Active now',
+      initials: 'MP',
+      avatarBg: 'bg-rose-500',
+      messages: parentBubbles,
+    },
+    {
+      id: 'staffGc',
+      name: 'PRION Inc. – All Staff GC',
+      subtitle: '142 members · Active now',
+      initials: 'PR',
+      avatarBg: 'bg-[#1877f2]',
+      messages: gcMessages,
+    },
+    {
+      id: 'coworker1',
+      name: 'Marco Reyes',
+      subtitle: 'Active now',
+      initials: 'MR',
+      avatarBg: 'bg-indigo-600',
+      messages: coworkerBubbles,
+    },
+  ];
+
+  const activeThreadMeta =
+    messengerThreads.find((t) => t.id === activeThread) || messengerThreads[0];
 
   if (!loggedIn) {
     return (
@@ -433,6 +848,55 @@ export default function FaceboolPage() {
     <div className="min-h-screen bg-[#f0f2f5] text-slate-900 flex flex-col">
       <NotificationManager theme="light" />
 
+      {callState !== 'idle' && (
+        <div className="fixed top-3 inset-x-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-full sm:max-w-md z-50 animate-slide-down">
+          <div className="rounded-2xl bg-[#111318]/95 backdrop-blur-md text-white shadow-2xl border border-white/15 px-4 py-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-full bg-indigo-500 text-white font-display font-bold text-sm flex items-center justify-center shrink-0">
+                MR
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-zinc-400">
+                  {callState === 'ringing'
+                    ? 'Incoming Facebool Call'
+                    : `Connected · ${formattedCallDuration}`}
+                </p>
+                <p className="text-base font-display font-semibold text-white truncate">
+                  Coworker 1 — {callState === 'ringing' ? 'Calling...' : 'On Call'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setCallState('idle');
+                  setCallSeconds(0);
+                }}
+                aria-label="Decline call"
+                className="w-11 h-11 rounded-full bg-rose-600 hover:bg-rose-500 text-white inline-flex items-center justify-center transition-colors"
+              >
+                <PhoneOff className="w-5 h-5" />
+              </button>
+              {callState === 'ringing' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCallState('connected');
+                    setCallSeconds(0);
+                  }}
+                  aria-label="Accept call"
+                  className="w-11 h-11 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white inline-flex items-center justify-center transition-colors"
+                >
+                  <Phone className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
         <span className="text-2xl font-display font-extrabold tracking-tight text-[#1877f2] whitespace-nowrap">
           facebool
@@ -455,8 +919,11 @@ export default function FaceboolPage() {
           {activeRole === 'paolo' && (
             <button
               type="button"
-              onClick={() => setActiveView('messenger')}
-              className={`min-h-[42px] px-3 sm:px-4 rounded-xl text-sm font-bold inline-flex items-center gap-2 transition-colors ${
+              onClick={() => {
+                setActiveView('messenger');
+                setUnreadCounts((prev) => ({ ...prev, [activeThread]: 0 }));
+              }}
+              className={`relative min-h-[42px] px-3 sm:px-4 rounded-xl text-sm font-bold inline-flex items-center gap-2 transition-colors ${
                 activeView === 'messenger'
                   ? 'bg-blue-50 text-[#1877f2]'
                   : 'text-slate-600 hover:bg-slate-100'
@@ -464,6 +931,11 @@ export default function FaceboolPage() {
             >
               <MessageCircle className="w-5 h-5" />
               <span className="hidden xs:inline">Messenger</span>
+              {activeView !== 'messenger' && totalUnread > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold tabular-nums inline-flex items-center justify-center">
+                  {totalUnread}
+                </span>
+              )}
             </button>
           )}
         </div>
@@ -877,101 +1349,276 @@ export default function FaceboolPage() {
           })}
         </main>
       ) : (
-        <main className="flex-1 max-w-3xl w-full mx-auto flex flex-col bg-white border-x border-slate-200">
-          <div className="grid grid-cols-2 border-b border-slate-200 bg-slate-50">
-            <button
-              type="button"
-              onClick={() => setActiveThread('parents')}
-              className={`min-h-[54px] px-4 py-3 text-left transition-colors border-b-2 ${
-                activeThread === 'parents'
-                  ? 'border-[#1877f2] bg-white text-[#1877f2]'
-                  : 'border-transparent text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <p className="font-bold text-base">Mama &amp; Papa</p>
-              <p className="text-xs opacity-75 truncate">
-                {parentMessages[parentMessages.length - 1]?.text || 'No messages yet'}
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveThread('coworker1')}
-              className={`min-h-[54px] px-4 py-3 text-left transition-colors border-b-2 ${
-                activeThread === 'coworker1'
-                  ? 'border-[#1877f2] bg-white text-[#1877f2]'
-                  : 'border-transparent text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <p className="font-bold text-base">Marco Reyes</p>
-              <p className="text-xs opacity-75 truncate">
-                {coworkerMessages[coworkerMessages.length - 1]?.text || 'No messages yet'}
-              </p>
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-white">
-            {activeMessages.length === 0 ? (
-              <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-center text-slate-400 px-6">
-                <MessageCircle className="w-10 h-10 mb-2 opacity-40" />
-                <p className="text-sm font-semibold text-slate-600">
-                  {activeThread === 'parents' ? 'Mama & Papa' : 'Marco Reyes'}
-                </p>
-                <p className="text-xs text-slate-400 mt-1">
-                  Start typing below to send a message.
-                </p>
+        <main className="flex-1 w-full max-w-6xl mx-auto flex bg-white border-x border-slate-200 h-[calc(100dvh-3.5rem)] overflow-hidden">
+          <aside
+            className={`${
+              mobileChatOpen ? 'hidden' : 'flex'
+            } md:flex flex-col w-full md:w-[310px] lg:w-[340px] shrink-0 border-r border-slate-200 bg-white`}
+          >
+            <div className="px-4 pt-4 pb-3 space-y-3 shrink-0">
+              <h2 className="text-xl font-display font-extrabold tracking-tight text-slate-900">
+                Chats
+              </h2>
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={messengerQuery}
+                  onChange={(e) => setMessengerQuery(e.target.value)}
+                  placeholder="Search Messenger"
+                  className="w-full min-h-[40px] rounded-full bg-[#f0f2f5] pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#1877f2]/25"
+                />
               </div>
-            ) : (
-              activeMessages.map((msg) => {
-                const isPaolo = msg.sender === 'paolo';
-                return (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${isPaolo ? 'items-end' : 'items-start'}`}
-                  >
-                    {!isPaolo && (
-                      <span className="text-xs font-semibold text-slate-500 mb-1 ml-1">
-                        {msg.senderName}
-                      </span>
-                    )}
-                    <div
-                      className={`max-w-[82%] rounded-2xl px-4 py-3 text-[16px] leading-snug ${
-                        isPaolo
-                          ? 'bg-[#1877f2] text-white rounded-br-sm'
-                          : 'bg-slate-100 text-slate-900 rounded-bl-sm'
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-2 pb-4 space-y-1">
+              {messengerThreads
+                .filter((item) => {
+                  const q = messengerQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  const lastText = item.messages[item.messages.length - 1]?.text || '';
+                  return (
+                    item.name.toLowerCase().includes(q) || lastText.toLowerCase().includes(q)
+                  );
+                })
+                .map((item) => {
+                  const lastMsg = item.messages[item.messages.length - 1];
+                  const isActive = activeThread === item.id;
+                  const unread = unreadCounts[item.id];
+                  const lastTime = lastMsg
+                    ? lastMsg.timestamp !== undefined
+                      ? formatSimTimestamp(lastMsg.timestamp, simNow, simEnabled)
+                      : lastMsg.timeLabel || ''
+                    : '';
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveThread(item.id);
+                        setMobileChatOpen(true);
+                        setUnreadCounts((prev) => ({ ...prev, [item.id]: 0 }));
+                      }}
+                      className={`w-full min-h-[66px] px-3 py-2.5 rounded-2xl flex items-center gap-3 text-left transition-colors ${
+                        isActive ? 'bg-[#e7f3ff]' : 'hover:bg-slate-100'
                       }`}
                     >
-                      {msg.text}
-                    </div>
-                    <span className="text-[11px] text-slate-400 mt-1 mx-1 tabular-nums">
-                      {formatSimTimestamp(msg.timestamp, simNow, simEnabled)}
-                    </span>
-                  </div>
-                );
-              })
-            )}
-            <div ref={messagesEndRef} />
-          </div>
+                      <div className="relative shrink-0">
+                        <div
+                          className={`w-12 h-12 rounded-full ${item.avatarBg} text-white font-display font-bold text-sm flex items-center justify-center`}
+                        >
+                          {item.initials}
+                        </div>
+                        <span className="w-3 h-3 rounded-full bg-emerald-500 border-2 border-white absolute bottom-0 right-0" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <p
+                            className={`text-[15px] text-slate-900 truncate ${
+                              unread > 0 ? 'font-extrabold' : 'font-semibold'
+                            }`}
+                          >
+                            {item.name}
+                          </p>
+                          {lastTime && (
+                            <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+                              {lastTime}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 mt-0.5">
+                          <p
+                            className={`text-[13px] truncate ${
+                              unread > 0 ? 'font-semibold text-slate-900' : 'text-slate-500'
+                            }`}
+                          >
+                            {lastMsg
+                              ? lastMsg.sender === 'paolo'
+                                ? `You: ${lastMsg.text}`
+                                : item.id === 'staffGc'
+                                  ? `${lastMsg.senderName}: ${lastMsg.text}`
+                                  : lastMsg.text
+                              : 'No messages yet'}
+                          </p>
+                          {unread > 0 && (
+                            <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-bold tabular-nums inline-flex items-center justify-center shrink-0">
+                              {unread}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+            </div>
+          </aside>
 
-          <form
-            onSubmit={handleSendMessage}
-            className="sticky bottom-0 p-3 bg-white border-t border-slate-200 flex items-center gap-2"
+          <section
+            className={`${
+              mobileChatOpen ? 'flex' : 'hidden'
+            } md:flex flex-1 flex-col min-w-0 bg-white`}
           >
-            <input
-              type="text"
-              value={draftMessage}
-              onChange={(e) => handleDraftChange(e.target.value)}
-              placeholder={`Message ${activeThread === 'parents' ? 'Mama & Papa' : 'Marco Reyes'}...`}
-              className="flex-1 min-h-[48px] rounded-full bg-slate-100 px-4 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1877f2]/30"
-            />
-            <button
-              type="submit"
-              aria-label="Send message"
-              className="min-h-[48px] min-w-[48px] rounded-full bg-[#1877f2] hover:bg-[#166fe5] text-white flex items-center justify-center shrink-0"
+            <div className="h-14 px-3 sm:px-5 border-b border-slate-200 flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setMobileChatOpen(false)}
+                aria-label="Back to chats"
+                className="md:hidden relative min-w-[44px] min-h-[44px] rounded-full text-[#1877f2] hover:bg-slate-100 inline-flex items-center justify-center shrink-0"
+              >
+                <ArrowLeft className="w-5 h-5" />
+                {totalOtherUnread > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold tabular-nums inline-flex items-center justify-center absolute top-1 right-1">
+                    {totalOtherUnread}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeThread === 'staffGc') {
+                    triggerGcCascade();
+                  }
+                }}
+                className="flex items-center gap-2.5 min-w-0 text-left rounded-xl py-1 pr-2 hover:bg-slate-50 transition-colors"
+              >
+                <div className="relative shrink-0">
+                  <div
+                    className={`w-9 h-9 rounded-full ${activeThreadMeta.avatarBg} text-white font-display font-bold text-xs flex items-center justify-center`}
+                  >
+                    {activeThreadMeta.initials}
+                  </div>
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white absolute bottom-0 right-0" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-display font-bold text-sm sm:text-base text-slate-900 leading-tight truncate">
+                    {activeThreadMeta.name}
+                  </p>
+                  <p className="text-xs text-slate-500 truncate">{activeThreadMeta.subtitle}</p>
+                </div>
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-white">
+              {activeMessages.length === 0 ? (
+                <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-center text-slate-400 px-6">
+                  <MessageCircle className="w-10 h-10 mb-2 opacity-40" />
+                  <p className="text-sm font-semibold text-slate-600">
+                    {activeThreadMeta.name}
+                  </p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Start typing below to send a message.
+                  </p>
+                </div>
+              ) : (
+                activeMessages.map((msg) => {
+                  const isPaolo = msg.sender === 'paolo';
+                  const timeText =
+                    msg.timestamp !== undefined
+                      ? formatSimTimestamp(msg.timestamp, simNow, simEnabled)
+                      : msg.timeLabel || '';
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex items-end gap-2 ${isPaolo ? 'justify-end' : 'justify-start'} ${
+                        msg.isNew ? 'animate-slide-down' : ''
+                      }`}
+                    >
+                      {!isPaolo && (
+                        <div
+                          className={`w-8 h-8 rounded-full ${msg.avatarBg} text-white font-display font-bold text-xs flex items-center justify-center shrink-0 mb-5`}
+                        >
+                          {msg.initials}
+                        </div>
+                      )}
+                      <div
+                        className={`flex flex-col max-w-[80%] sm:max-w-[70%] ${
+                          isPaolo ? 'items-end' : 'items-start'
+                        }`}
+                      >
+                        {!isPaolo && (
+                          <span className="text-xs font-semibold text-slate-500 mb-1 ml-1">
+                            {msg.senderName}
+                          </span>
+                        )}
+                        <div
+                          className={`rounded-2xl px-4 py-2.5 text-[16px] leading-snug ${
+                            isPaolo
+                              ? 'bg-[#1877f2] text-white rounded-br-sm'
+                              : msg.urgent
+                                ? 'bg-rose-50 border border-rose-200 text-slate-900 rounded-bl-sm'
+                                : 'bg-[#f0f2f5] text-slate-900 rounded-bl-sm'
+                          }`}
+                        >
+                          {msg.text}
+                        </div>
+                        {timeText && (
+                          <span className="text-[11px] text-slate-400 mt-1 mx-1 tabular-nums">
+                            {timeText}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+
+              {activeThread === 'parents' && mamaTyping && (
+                <div className="flex items-end gap-2 justify-start">
+                  <div className="w-8 h-8 rounded-full bg-rose-500 text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
+                    MA
+                  </div>
+                  <div className="flex flex-col items-start">
+                    <span className="text-xs font-semibold text-slate-500 mb-1 ml-1">
+                      Mama is typing...
+                    </span>
+                    <div className="rounded-2xl rounded-bl-sm bg-[#f0f2f5] px-4 py-3 inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce [animation-delay:0ms]" />
+                      <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce [animation-delay:150ms]" />
+                      <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce [animation-delay:300ms]" />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
+
+            <form
+              onSubmit={handleSendMessage}
+              className="p-3 sm:px-5 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0"
             >
-              <Send className="w-5 h-5" />
-            </button>
-          </form>
+              {(activeThread === 'parents' || activeThread === 'staffGc') && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleDraftChange(
+                      activeThread === 'parents' ? QUICK_FILL_PARENTS : QUICK_FILL_GC,
+                    )
+                  }
+                  title="Auto-fill line"
+                  aria-label="Auto-fill line"
+                  className="min-w-[44px] min-h-[44px] rounded-full bg-[#f0f2f5] hover:bg-slate-200 text-slate-600 inline-flex items-center justify-center shrink-0 transition-colors"
+                >
+                  <PenLine className="w-4 h-4" />
+                </button>
+              )}
+              <input
+                type="text"
+                value={draftMessage}
+                onChange={(e) => handleDraftChange(e.target.value)}
+                placeholder={`Message ${activeThreadMeta.name}...`}
+                className="flex-1 min-h-[46px] rounded-full bg-[#f0f2f5] px-4 text-base text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#1877f2]/30"
+              />
+              <button
+                type="submit"
+                aria-label="Send message"
+                className="min-h-[46px] min-w-[46px] rounded-full bg-[#1877f2] hover:bg-[#166fe5] text-white flex items-center justify-center shrink-0"
+              >
+                <Send className="w-5 h-5" />
+              </button>
+            </form>
+          </section>
         </main>
       )}
     </div>

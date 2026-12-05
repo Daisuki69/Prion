@@ -451,7 +451,7 @@ export default function GabPage() {
           className="min-h-[38px] px-2.5 py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] flex items-center gap-2.5 whitespace-nowrap transition-colors"
         >
           <Users className="w-4 h-4 text-zinc-500 shrink-0" />
-          <span>Facebool (Gab)</span>
+          <span>Facebool</span>
         </Link>
         <Link
           to="/hub/gab"
@@ -560,7 +560,7 @@ export default function GabPage() {
                       className="w-full px-3 py-2 text-left text-xs font-medium text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 flex items-center gap-2 transition-colors"
                     >
                       <Users className="w-3.5 h-3.5 text-zinc-500" />
-                      <span>Facebool (Gab)</span>
+                      <span>Facebool</span>
                     </Link>
                   </div>
                 )}

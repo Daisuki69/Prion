@@ -1078,9 +1078,9 @@ class SyncEngine {
           simTimeEnabled: false,
           simTimeBaseMs: 0,
           simTimeAnchorMs: 0,
-          liveTypingThread: 'parents',
+          liveTypingThread: '',
           liveTypingText: '',
-          liveTypingUpdatedAt: 0,
+          liveTypingUpdatedAt: Date.now(),
           webrtcSessionId: '',
           webrtcOfferType: '',
           webrtcOfferSdp: '',
@@ -1205,6 +1205,25 @@ class SyncEngine {
     }
     await this.setPath('/events/victimLockout', { active: false, triggeredAt: 0 });
     await this.setPath('/events/phishEmailSent', { active: false, sentAt: 0 });
+  }
+
+  public async resetFaceboolChat(): Promise<void> {
+    const resetAt = Date.now();
+    if (this.mode === 'firestore') {
+      await this.clearSubcollection('messages');
+      await this.updateFirestoreSession({
+        liveTypingThread: '',
+        liveTypingText: '',
+        liveTypingUpdatedAt: resetAt,
+      });
+      return;
+    }
+    await this.setPath('/facebool/messages', { parents: {}, coworker1: {} });
+    await this.setPath('/facebool/liveTyping', {
+      thread: '',
+      text: '',
+      updatedAt: resetAt,
+    });
   }
 }
 
@@ -1409,8 +1428,16 @@ export const syncActions = {
   async resetScene11Victims() {
     await syncEngine.resetScene11InFirestore();
   },
+  async resetFaceboolChat() {
+    await syncEngine.resetFaceboolChat();
+  },
   async factoryReset() {
     const fresh = createInitialState();
+    fresh.facebool.liveTyping = {
+      thread: '',
+      text: '',
+      updatedAt: Date.now(),
+    };
     await syncEngine.setPath('/', fresh);
   },
 };

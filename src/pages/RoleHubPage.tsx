@@ -83,7 +83,7 @@ const ROLE_HUB_ITEMS: Record<RoleHubId, HubActionItem[]> = {
     },
     {
       to: '/facebool?as=paolo',
-      label: 'Facebool (Paolo)',
+      label: 'Facebool',
       subtitle: 'Social feed composer and live messenger',
       icon: Users,
       accent: 'text-zinc-200',
@@ -127,7 +127,7 @@ const ROLE_HUB_ITEMS: Record<RoleHubId, HubActionItem[]> = {
     },
     {
       to: '/facebool?as=gab',
-      label: 'Facebool (Gab)',
+      label: 'Facebool',
       subtitle: 'Organic public feed',
       icon: Users,
       accent: 'text-zinc-300',
