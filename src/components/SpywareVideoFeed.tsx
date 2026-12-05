@@ -11,7 +11,11 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { syncActions, useSyncState } from '../lib/sync';
-import { WebRTCReceiver, registerCameraViewer } from '../lib/webrtc';
+import {
+  WebRTCDuplexViewer,
+  acquireTargetMediaStream,
+  registerCameraViewer,
+} from '../lib/webrtc';
 
 interface SpywareVideoFeedProps {
   title?: string;
@@ -50,7 +54,9 @@ export function SpywareVideoFeed({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const receiverRef = useRef<WebRTCReceiver | null>(null);
+  const viewerRef = useRef<WebRTCDuplexViewer | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const localFacingRef = useRef<'user' | 'environment' | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioTimerRef = useRef<number | null>(null);
   const lastObservedTargetOnlineRef = useRef<number>(targetOnlineAt);
@@ -140,6 +146,35 @@ export function SpywareVideoFeed({
     [stopAudioMeter],
   );
 
+  const stopLocalStream = useCallback(() => {
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((t) => t.stop());
+      localStreamRef.current = null;
+    }
+    localFacingRef.current = null;
+  }, []);
+
+  const getLocalOutgoingStream = useCallback(async (): Promise<MediaStream | null> => {
+    const desiredFacing = remoteFacingRef.current;
+    const existing = localStreamRef.current;
+    if (
+      existing &&
+      localFacingRef.current === desiredFacing &&
+      existing.getVideoTracks().some((t) => t.readyState === 'live')
+    ) {
+      return existing;
+    }
+    stopLocalStream();
+    try {
+      const stream = await acquireTargetMediaStream(desiredFacing);
+      localStreamRef.current = stream;
+      localFacingRef.current = desiredFacing;
+      return stream;
+    } catch {
+      return null;
+    }
+  }, [stopLocalStream]);
+
   useEffect(() => {
     if (sourceMode !== 'webrtc') return;
     return registerCameraViewer();
@@ -155,9 +190,9 @@ export function SpywareVideoFeed({
 
   useEffect(() => {
     const cleanup = () => {
-      if (receiverRef.current) {
-        receiverRef.current.stop();
-        receiverRef.current = null;
+      if (viewerRef.current) {
+        viewerRef.current.stop();
+        viewerRef.current = null;
       }
       if (videoRef.current) {
         videoRef.current.srcObject = null;
@@ -169,14 +204,15 @@ export function SpywareVideoFeed({
     cleanup();
 
     if (sourceMode === 'webrtc') {
-      const receiver = new WebRTCReceiver();
-      receiverRef.current = receiver;
+      const viewer = new WebRTCDuplexViewer();
+      viewerRef.current = viewer;
       const ignored = ignoreSessionIdRef.current;
       ignoreSessionIdRef.current = '';
-      setWebrtcStatus(ignored ? 'Pinging target' : 'Awaiting offer');
+      setWebrtcStatus(ignored ? 'Pinging target' : 'Awaiting peer');
       syncActions.requestSpywareFeed(remoteFacingRef.current).catch(() => {});
-      receiver.start(
-        (stream) => {
+      viewer.start({
+        getLocalStream: getLocalOutgoingStream,
+        onRemoteStream: (stream) => {
           setHasLiveVideo(true);
           setLastTargetArrivalMs(Date.now());
           setWebrtcStatus('Live stream');
@@ -186,7 +222,7 @@ export function SpywareVideoFeed({
             videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
           }
         },
-        (state) => {
+        onStateChange: (state) => {
           const formatted = state.charAt(0).toUpperCase() + state.slice(1);
           setWebrtcStatus(formatted);
           if (state === 'disconnected' || state === 'failed' || state === 'closed') {
@@ -197,20 +233,26 @@ export function SpywareVideoFeed({
             stopAudioMeter();
           }
         },
-        { ignoreSessionId: ignored || undefined, ignoreAnswered: true },
-      );
+        ignoreSessionId: ignored || undefined,
+      });
     } else if (sourceMode === 'video') {
+      stopLocalStream();
       if (videoRef.current) {
         videoRef.current.srcObject = null;
       }
     }
 
     return cleanup;
-  }, [sourceMode, reconnectSeq, startAudioMeter, stopAudioMeter]);
+  }, [sourceMode, reconnectSeq, getLocalOutgoingStream, startAudioMeter, stopAudioMeter, stopLocalStream]);
+
+  useEffect(() => {
+    return () => stopLocalStream();
+  }, [stopLocalStream]);
 
   const handleSwitchRemoteLens = () => {
     const nextFacing = remoteFacing === 'user' ? 'environment' : 'user';
     remoteFacingRef.current = nextFacing;
+    stopLocalStream();
     ignoreSessionIdRef.current = currentSignalSessionId;
     setSourceMode('webrtc');
     setWebrtcStatus('Switching lens');

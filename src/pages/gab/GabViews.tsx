@@ -117,7 +117,7 @@ export function GabCameraView() {
       </div>
 
       <div className="flex-1 min-h-0">
-        <SpywareVideoFeed title="Paolo · Mobile Implant" />
+        <SpywareVideoFeed title="Mobile Implant" />
       </div>
     </div>
   );
