@@ -84,8 +84,8 @@ export function StakeoutRadarMap({ stage }: { stage: 0 | 1 | 2 }) {
           <stop offset="0%" stopColor="#132542" />
           <stop offset="100%" stopColor="#070e1a" />
         </radialGradient>
-        <linearGradient id="sweepGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor={pinColor} stopOpacity="0.32" />
+        <linearGradient id="sweepGrad" x1="50%" y1="100%" x2="50%" y2="0%">
+          <stop offset="0%" stopColor={pinColor} stopOpacity="0.38" />
           <stop offset="100%" stopColor={pinColor} stopOpacity="0" />
         </linearGradient>
       </defs>
@@ -115,9 +115,19 @@ export function StakeoutRadarMap({ stage }: { stage: 0 | 1 | 2 }) {
         <circle r="210" fill="none" stroke={pinColor} strokeOpacity="0.16" strokeWidth="1.2" strokeDasharray="6 6" />
         <line x1="-220" y1="0" x2="220" y2="0" stroke={pinColor} strokeOpacity="0.2" />
         <line x1="0" y1="-220" x2="0" y2="220" stroke={pinColor} strokeOpacity="0.2" />
-        <g className="animate-radar">
-          <path d="M 0 0 L 210 0 A 210 210 0 0 0 155 -140 Z" fill="url(#sweepGrad)" />
+        <g>
+          <animateTransform
+            attributeName="transform"
+            type="rotate"
+            from="0 0 0"
+            to="360 0 0"
+            dur="4.5s"
+            repeatCount="indefinite"
+          />
+          <path d="M 0 0 L 210 0 A 210 210 0 0 0 148.5 -148.5 Z" fill="url(#sweepGrad)" />
+          <line x1="0" y1="0" x2="210" y2="0" stroke={pinColor} strokeWidth="2" strokeOpacity="0.85" />
         </g>
+        <circle r="4" fill={pinColor} />
       </g>
 
       <text x="165" y="135" fill="#64748b" fontSize="11" fontFamily="JetBrains Mono, monospace">

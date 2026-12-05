@@ -5,7 +5,6 @@ import {
   Clock,
   Mail,
   MessageSquare,
-  Play,
   Radio,
   RotateCcw,
   ShieldAlert,
@@ -142,14 +141,6 @@ export default function DirectorPage() {
     fire(`Analyst Stakeout Ping #${stage}`, async () => {
       await syncActions.setStakeoutStage(stage);
     });
-
-  const handleCameraFlip = () =>
-    fire(
-      state.events.cameraFlip.playing ? 'Pause Target Camera Feed' : 'Play Target Camera Feed',
-      async () => {
-        await syncActions.setCameraFlip(!state.events.cameraFlip.playing, 'video');
-      },
-    );
 
   const handleResetFaceboolChat = () =>
     fire('Reset Facebool Chat', async () => {
@@ -368,9 +359,9 @@ export default function DirectorPage() {
 
         <section className="space-y-2.5">
           <h2 className="text-sm font-display font-bold text-slate-300 tracking-wide">
-            STAKEOUT &amp; CAMERA FEED
+            STAKEOUT
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => handleStakeoutStage(1)}
@@ -395,21 +386,6 @@ export default function DirectorPage() {
             >
               <Siren className="w-5 h-5 shrink-0" />
               <span className="text-sm leading-tight">Stakeout Red Canary Alarm</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCameraFlip}
-              className={`min-h-[60px] px-4 py-3.5 rounded-2xl active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold ${
-                state.events.cameraFlip.playing
-                  ? 'bg-purple-600 ring-2 ring-purple-300'
-                  : 'bg-purple-700 hover:bg-purple-600'
-              }`}
-            >
-              <Play className="w-5 h-5 shrink-0" />
-              <span className="text-sm leading-tight">
-                {state.events.cameraFlip.playing ? 'Pause Target Camera Feed' : 'Play Target Camera Feed'}
-              </span>
             </button>
           </div>
         </section>

@@ -9,7 +9,10 @@ import {
   Siren,
   Smartphone,
   Usb,
+  Video,
+  X,
 } from 'lucide-react';
+import { SpywareVideoFeed } from '../components/SpywareVideoFeed';
 import { StakeoutRadarMap } from '../components/VectorMaps';
 import { playNotificationChime } from '../lib/audio';
 import { getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
@@ -46,6 +49,7 @@ export default function AnalystPage() {
   const state = useSyncState();
   const simNow = useSimulatedNow(1000);
   const [activeTab, setActiveTab] = useState<1 | 2 | 3>(1);
+  const [showCameraFeed, setShowCameraFeed] = useState(false);
 
   const [scanning, setScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
@@ -478,8 +482,41 @@ export default function AnalystPage() {
               </div>
             )}
 
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-display font-extrabold text-white tracking-tight">
+                  STAKEOUT MONITOR
+                </h2>
+                <p className="text-xs font-mono text-sky-300/80">
+                  Live passive GPS triangulation, canary telemetry &amp; remote target intercept
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCameraFeed((v) => !v)}
+                className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
+                  showCameraFeed
+                    ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                    : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+                }`}
+              >
+                {showCameraFeed ? <X className="w-4 h-4" /> : <Video className="w-4 h-4" />}
+                <span>{showCameraFeed ? 'Hide Target Camera Feed' : 'View Target Camera Feed'}</span>
+              </button>
+            </div>
+
+            {showCameraFeed && (
+              <div className="rounded-2xl overflow-hidden border border-sky-900/70">
+                <SpywareVideoFeed
+                  title="Target Camera Feed"
+                  compact
+                  showArchiveControls={false}
+                />
+              </div>
+            )}
+
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              <div className="lg:col-span-7 bg-[#070e1a] border border-sky-900/70 rounded-2xl overflow-hidden min-h-[440px]">
+              <div className="lg:col-span-7 bg-[#070e1a] border border-sky-900/70 rounded-2xl overflow-hidden aspect-[760/480] flex items-center justify-center">
                 <StakeoutRadarMap stage={stage} />
               </div>
 

@@ -94,7 +94,7 @@
 
 .animate-radar {
   animation: radar-sweep 4.5s linear infinite;
-  transform-origin: center;
+  transform-origin: 0 0;
 }
 
 .animate-alarm {

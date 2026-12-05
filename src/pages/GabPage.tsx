@@ -281,27 +281,30 @@ export default function GabPage() {
       });
       setBuyerMessages((prev) => {
         if (prev.some((m) => m.id === 'bm-payout-reply')) return prev;
-        return [
-          ...prev,
-          {
+        const next = [...prev];
+        if (!prev.some((m) => m.id === 'bm-csv-sent' || m.id.startsWith('bm-sell-'))) {
+          next.push({
             id: 'bm-csv-sent',
             sender: 'gab',
             text: 'UPLOADED: PRION_STAFF_DUMP.csv (142 Corporate IT & Staff Credentials — Verified Active)',
             time: nowStr,
-          },
-          {
+          });
+        }
+        if (!prev.some((m) => m.id === 'bm-payout-sys')) {
+          next.push({
             id: 'bm-payout-sys',
             sender: 'system',
             text: 'PAYMENT RECEIVED — CRYPTO WALLET UPDATED (+₱145,000 USDT EQUIV.)',
             time: nowStr,
-          },
-          {
-            id: 'bm-payout-reply',
-            sender: 'buyer',
-            text: 'Clean data. Got anything bigger? Top-tier tech corp payroll or admin dumps — name your price.',
-            time: nowStr,
-          },
-        ];
+          });
+        }
+        next.push({
+          id: 'bm-payout-reply',
+          sender: 'buyer',
+          text: 'Clean data. Got anything bigger? Top-tier tech corp payroll or admin dumps — name your price.',
+          time: nowStr,
+        });
+        return next;
       });
     }
   }, [state.events.anonBuyerPayout, activeSection]);
@@ -346,7 +349,9 @@ export default function GabPage() {
       return [
         ...prev,
         {
-          id: customText ? `bm-sell-${Date.now()}` : 'bm-csv-sent',
+          id: customText
+            ? `bm-sell-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+            : 'bm-csv-sent',
           sender: 'gab',
           text,
           time: nowStr,

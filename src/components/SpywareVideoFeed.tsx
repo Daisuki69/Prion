@@ -16,7 +16,7 @@ import { WebRTCReceiver } from '../lib/webrtc';
 interface SpywareVideoFeedProps {
   title?: string;
   compact?: boolean;
-  listenToCameraFlip?: boolean;
+  showArchiveControls?: boolean;
 }
 
 const BAR_COUNT = 28;
@@ -25,7 +25,7 @@ const IDLE_BARS = Array.from({ length: BAR_COUNT }, () => 8);
 export function SpywareVideoFeed({
   title = 'Target Camera & Audio Tap',
   compact = false,
-  listenToCameraFlip = false,
+  showArchiveControls = true,
 }: SpywareVideoFeedProps) {
   const syncState = useSyncState();
   const remoteFacing = syncState.events.spywareCam.facing;
@@ -53,7 +53,6 @@ export function SpywareVideoFeed({
   const receiverRef = useRef<WebRTCReceiver | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioTimerRef = useRef<number | null>(null);
-  const lastFlipTimestampRef = useRef<number>(0);
   const lastObservedTargetOnlineRef = useRef<number>(targetOnlineAt);
   const ignoreSessionIdRef = useRef<string>('');
   const remoteFacingRef = useRef<'user' | 'environment'>(remoteFacing);
@@ -72,8 +71,12 @@ export function SpywareVideoFeed({
       setLastTargetArrivalMs(Date.now());
     } else {
       setLastTargetArrivalMs(0);
+      setHasLiveVideo(false);
+      if (videoRef.current && sourceMode === 'webrtc') {
+        videoRef.current.srcObject = null;
+      }
     }
-  }, [targetOnlineAt]);
+  }, [targetOnlineAt, sourceMode]);
 
   const targetOnline =
     hasLiveVideo ||
@@ -138,27 +141,13 @@ export function SpywareVideoFeed({
   );
 
   useEffect(() => {
-    if (!listenToCameraFlip) return;
-    const flip = syncState.events.cameraFlip;
-    if (flip.updatedAt > 0 && flip.updatedAt !== lastFlipTimestampRef.current) {
-      lastFlipTimestampRef.current = flip.updatedAt;
-      if (flip.mode === 'webrtc' || flip.mode === 'video') {
-        setSourceMode(flip.mode);
-      }
-      if (flip.playing && videoRef.current) {
-        videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
-      } else if (!flip.playing && videoRef.current && flip.mode === 'video') {
-        videoRef.current.pause();
-        setIsPlaying(false);
-      }
-    }
-  }, [listenToCameraFlip, syncState.events.cameraFlip]);
-
-  useEffect(() => {
     const cleanup = () => {
       if (receiverRef.current) {
         receiverRef.current.stop();
         receiverRef.current = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
       }
       stopAudioMeter();
       setHasLiveVideo(false);
@@ -189,6 +178,9 @@ export function SpywareVideoFeed({
           setWebrtcStatus(formatted);
           if (state === 'disconnected' || state === 'failed' || state === 'closed') {
             setHasLiveVideo(false);
+            if (videoRef.current) {
+              videoRef.current.srcObject = null;
+            }
             stopAudioMeter();
           }
         },
@@ -271,47 +263,49 @@ export function SpywareVideoFeed({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center p-0.5 rounded-lg bg-[#090A0D] border border-white/[0.06]">
-            <button
-              type="button"
-              onClick={() => setSourceMode('webrtc')}
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                sourceMode === 'webrtc'
-                  ? 'bg-white/[0.1] text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Radio className="w-3.5 h-3.5" />
-              Live Tap
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSourceMode('video');
-                fileInputRef.current?.click();
-              }}
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                sourceMode === 'video'
-                  ? 'bg-white/[0.1] text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Clip
-            </button>
-            <button
-              type="button"
-              onClick={() => setUrlInputOpen((o) => !o)}
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                urlInputOpen
-                  ? 'bg-white/[0.1] text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Film className="w-3.5 h-3.5" />
-              URL
-            </button>
-          </div>
+          {showArchiveControls && (
+            <div className="flex items-center p-0.5 rounded-lg bg-[#090A0D] border border-white/[0.06]">
+              <button
+                type="button"
+                onClick={() => setSourceMode('webrtc')}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                  sourceMode === 'webrtc'
+                    ? 'bg-white/[0.1] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Radio className="w-3.5 h-3.5" />
+                Live Tap
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSourceMode('video');
+                  fileInputRef.current?.click();
+                }}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                  sourceMode === 'video'
+                    ? 'bg-white/[0.1] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Clip
+              </button>
+              <button
+                type="button"
+                onClick={() => setUrlInputOpen((o) => !o)}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                  urlInputOpen
+                    ? 'bg-white/[0.1] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Film className="w-3.5 h-3.5" />
+                URL
+              </button>
+            </div>
+          )}
 
           <button
             type="button"
@@ -335,15 +329,17 @@ export function SpywareVideoFeed({
         </div>
       </div>
 
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="video/*"
-        className="hidden"
-        onChange={(e) => handleFileUpload(e.target.files?.[0])}
-      />
+      {showArchiveControls && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="video/*"
+          className="hidden"
+          onChange={(e) => handleFileUpload(e.target.files?.[0])}
+        />
+      )}
 
-      {urlInputOpen && (
+      {showArchiveControls && urlInputOpen && (
         <div className="flex items-center gap-2 px-4 py-2.5 bg-[#090A0D] border-b border-white/[0.07]">
           <input
             type="url"
