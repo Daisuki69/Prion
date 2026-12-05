@@ -3,11 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Bell,
   CheckCircle2,
+  ChevronRight,
   FolderLock,
   Inbox,
   KeyRound,
   Lock,
   Mail,
+  Search,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -20,15 +22,15 @@ import {
   NotificationPermissionIcon,
   fireOsNotification,
 } from '../components/NotificationManager';
+import { TicketDetailModal } from '../components/TicketDetailModal';
+import {
+  type HelpdeskTicket,
+  type TicketStatus,
+  buildInitialTickets,
+  createAmbientTicket,
+  createFloodTicket,
+} from '../lib/helpdeskData';
 import { getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
-
-interface HelpdeskTicket {
-  id: string;
-  subject: string;
-  requester: string;
-  priority: 'Normal' | 'High' | 'CRITICAL';
-  time: string;
-}
 
 interface CorporateNotification {
   id: string;
@@ -38,61 +40,9 @@ interface CorporateNotification {
   time: string;
 }
 
-const INITIAL_TICKET_SEED: Array<Omit<HelpdeskTicket, 'time'> & { offsetMin: number }> = [
-  { id: 'INC-4012', subject: 'Conference Room B HDMI adapter replacement', requester: 'R. Mendoza (HR)', priority: 'Normal', offsetMin: 76 },
-  { id: 'INC-4013', subject: 'VPN certificate renewal for remote finance laptop', requester: 'C. Bautista (Finance)', priority: 'Normal', offsetMin: 52 },
-  { id: 'INC-4014', subject: 'Printer queue jammed on 4th Floor East Wing', requester: 'A. Villanueva (Ops)', priority: 'Normal', offsetMin: 33 },
-  { id: 'INC-4015', subject: 'New intern onboarding mailbox alias request', requester: 'D. Ramos (Admin)', priority: 'Normal', offsetMin: 19 },
-  { id: 'INC-4016', subject: 'SSO browser cache timeout on Marketing workstation', requester: 'K. Reyes (Marketing)', priority: 'High', offsetMin: 6 },
-];
-
-function buildInitialTickets(baseMs: number): HelpdeskTicket[] {
-  return INITIAL_TICKET_SEED.map((t) => ({
-    id: t.id,
-    subject: t.subject,
-    requester: t.requester,
-    priority: t.priority,
-    time: new Date(baseMs - t.offsetMin * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-  }));
-}
-
+const INITIAL_TICKET_COUNT = 5;
+const INITIAL_TICKET_IDS = new Set(['INC-4012', 'INC-4013', 'INC-4014', 'INC-4015', 'INC-4016']);
 const MAX_BOT_FLOOD_TICKETS = 300;
-
-const FLOOD_TEMPLATES = [
-  'Core Auth Gateway timeout on node #04',
-  'SSO session token invalidation on workstation',
-  'Unable to reach internal payroll portal',
-  'VPN client handshake failing repeatedly',
-  'Corporate email sync stalled on desktop',
-  'Shared network drive access denied (Floor 3)',
-  'ERP dashboard returning 503 Service Unavailable',
-  'Password reset verification code never arrived',
-  'Multi-factor prompt looping on HR portal',
-  'Conference room display proxy disconnected',
-];
-
-const FLOOD_REQUESTERS = [
-  'J. Alvarez (Finance)',
-  'M. Pascual (HR)',
-  'L. Gonzales (Ops)',
-  'S. Navarro (Marketing)',
-  'R. Tolentino (Legal)',
-  'E. Domingo (Sales)',
-  'K. Mercado (Admin)',
-  'P. Castillo (Engineering)',
-  'N. Soriano (Procurement)',
-  'T. Aquino (Compliance)',
-  'G. Salazar (Treasury)',
-  'D. Morales (Product)',
-  'A. Tan (Operations)',
-  'C. Lim (Payroll)',
-  'V. Manalo (Facilities)',
-  'B. Cruz (Customer Ops)',
-  'H. Rivera (Analytics)',
-  'F. Santiago (Audit)',
-];
-
-const FLOOD_PRIORITIES: Array<HelpdeskTicket['priority']> = ['CRITICAL', 'High', 'Normal'];
 
 const ROUTINE_EMAILS = [
   {
@@ -138,8 +88,11 @@ export default function PrionPage() {
   const [tickets, setTickets] = useState<HelpdeskTicket[]>(() =>
     buildInitialTickets(getSimulatedTimestamp(syncState.events.simulatedTime)),
   );
-  const [ticketCount, setTicketCount] = useState<number>(INITIAL_TICKET_SEED.length);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [ticketFilter, setTicketFilter] = useState<'all' | 'open' | 'critical' | 'resolved'>('all');
+  const [ticketSearch, setTicketSearch] = useState<string>('');
   const [localFloodOverride, setLocalFloodOverride] = useState<boolean>(false);
+  const [queueSurgeAlert, setQueueSurgeAlert] = useState<boolean>(false);
 
   const [selectedMailId, setSelectedMailId] = useState<string>('mail-1');
   const [notifications, setNotifications] = useState<CorporateNotification[]>(() => [
@@ -164,8 +117,14 @@ export default function PrionPage() {
   const lastPhishSentRef = useRef<number>(0);
   const lastLockoutRef = useRef<number>(0);
   const lastBotFloodUpdatedRef = useRef<number>(syncState.events.botFlood.updatedAt);
-  const ticketCounterRef = useRef<number>(5);
+  const ticketCounterRef = useRef<number>(INITIAL_TICKET_COUNT);
   const nextTicketNumRef = useRef<number>(4017);
+  const ambientTimerRef = useRef<number | null>(null);
+  const ambientDeliveredRef = useRef<number>(0);
+  const floodTimerRef = useRef<number | null>(null);
+  const floodStepRef = useRef<number>(0);
+  const floodAddedRef = useRef<number>(0);
+  const floodNotifPhaseRef = useRef<number>(0);
   const lockoutTimersRef = useRef<number[]>([]);
   const floodActive = syncState.events.botFlood.active || localFloodOverride;
 
@@ -233,6 +192,7 @@ export default function PrionPage() {
   useEffect(() => {
     if (!loggedIn) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (selectedTicketId) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.code === 'Space' && activeTab === 'tickets') {
@@ -242,12 +202,12 @@ export default function PrionPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [loggedIn, activeTab]);
+  }, [loggedIn, activeTab, selectedTicketId]);
 
   useEffect(() => {
     const baseMs = getSimulatedTimestamp(syncState.events.simulatedTime);
     setTickets((prev) => {
-      if (prev.length === INITIAL_TICKET_SEED.length && prev.every((t) => INITIAL_TICKET_SEED.some((s) => s.id === t.id))) {
+      if (prev.length === INITIAL_TICKET_COUNT && prev.every((t) => INITIAL_TICKET_IDS.has(t.id))) {
         return buildInitialTickets(baseMs);
       }
       return prev;
@@ -270,16 +230,80 @@ export default function PrionPage() {
     const currUpdated = syncState.events.botFlood.updatedAt;
     lastBotFloodUpdatedRef.current = currUpdated;
     if (prevUpdated > 0 && currUpdated === 0 && !syncState.events.botFlood.active) {
+      if (ambientTimerRef.current !== null) {
+        window.clearTimeout(ambientTimerRef.current);
+        ambientTimerRef.current = null;
+      }
+      if (floodTimerRef.current !== null) {
+        window.clearTimeout(floodTimerRef.current);
+        floodTimerRef.current = null;
+      }
       setLocalFloodOverride(false);
-      ticketCounterRef.current = INITIAL_TICKET_SEED.length;
+      setQueueSurgeAlert(false);
+      ambientDeliveredRef.current = 0;
+      floodStepRef.current = 0;
+      floodAddedRef.current = 0;
+      floodNotifPhaseRef.current = 0;
+      ticketCounterRef.current = INITIAL_TICKET_COUNT;
       nextTicketNumRef.current = 4017;
-      setTicketCount(INITIAL_TICKET_SEED.length);
+      setSelectedTicketId(null);
+      setTicketFilter('all');
+      setTicketSearch('');
       setTickets(buildInitialTickets(getSimulatedTimestamp(syncState.events.simulatedTime)));
     }
   }, [syncState.events.botFlood.updatedAt, syncState.events.botFlood.active, syncState.events.simulatedTime]);
 
   useEffect(() => {
-    if (!floodActive) return;
+    if (!loggedIn || floodActive) {
+      if (ambientTimerRef.current !== null) {
+        window.clearTimeout(ambientTimerRef.current);
+        ambientTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (ticketCounterRef.current >= 24) return;
+
+    let cancelled = false;
+
+    const scheduleAmbient = () => {
+      if (cancelled || ticketCounterRef.current >= 24) return;
+      const isFirst = ambientDeliveredRef.current === 0;
+      const delayMs = isFirst
+        ? Math.round(4800 + Math.random() * 1400)
+        : Math.round(14000 + Math.random() * 12000);
+
+      ambientTimerRef.current = window.setTimeout(() => {
+        if (cancelled || ticketCounterRef.current >= 24) return;
+        const ticketNum = nextTicketNumRef.current++;
+        const nextTicket = createAmbientTicket(ticketNum, getSimulatedTimestamp());
+        ticketCounterRef.current += 1;
+        ambientDeliveredRef.current += 1;
+        setTickets((prev) => [nextTicket, ...prev].slice(0, MAX_BOT_FLOOD_TICKETS));
+        scheduleAmbient();
+      }, delayMs);
+    };
+
+    scheduleAmbient();
+
+    return () => {
+      cancelled = true;
+      if (ambientTimerRef.current !== null) {
+        window.clearTimeout(ambientTimerRef.current);
+        ambientTimerRef.current = null;
+      }
+    };
+  }, [loggedIn, floodActive]);
+
+  useEffect(() => {
+    if (!floodActive) {
+      if (floodTimerRef.current !== null) {
+        window.clearTimeout(floodTimerRef.current);
+        floodTimerRef.current = null;
+      }
+      floodStepRef.current = 0;
+      return;
+    }
 
     if (ticketCounterRef.current >= MAX_BOT_FLOOD_TICKETS) {
       setLocalFloodOverride(false);
@@ -289,12 +313,13 @@ export default function PrionPage() {
       return;
     }
 
-    let ticks = 0;
-    const interval = window.setInterval(() => {
-      ticks += 1;
-      const remaining = MAX_BOT_FLOOD_TICKETS - ticketCounterRef.current;
+    let cancelled = false;
+
+    const scheduleNextWave = () => {
+      if (cancelled) return;
+      const currentTotal = ticketCounterRef.current;
+      const remaining = MAX_BOT_FLOOD_TICKETS - currentTotal;
       if (remaining <= 0) {
-        window.clearInterval(interval);
         setLocalFloodOverride(false);
         if (syncState.events.botFlood.active) {
           syncActions.setBotFlood(false, MAX_BOT_FLOOD_TICKETS);
@@ -302,52 +327,114 @@ export default function PrionPage() {
         return;
       }
 
-      const batchSize = Math.min(remaining, 4 + Math.floor(Math.random() * 4));
-      const nowStr = new Date(getSimulatedTimestamp()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const newRows: HelpdeskTicket[] = [];
+      const step = floodStepRef.current;
+      const jitter = 0.9 + Math.random() * 0.2;
+      const delayMs = Math.max(190, Math.round(5000 * Math.pow(0.75, step) * jitter));
 
-      for (let i = 0; i < batchSize; i++) {
-        const ticketNum = nextTicketNumRef.current++;
-        const tpl = FLOOD_TEMPLATES[Math.floor(Math.random() * FLOOD_TEMPLATES.length)];
-        const requester = FLOOD_REQUESTERS[Math.floor(Math.random() * FLOOD_REQUESTERS.length)];
-        const priority = FLOOD_PRIORITIES[Math.floor(Math.random() * FLOOD_PRIORITIES.length)];
-        newRows.push({
-          id: `INC-${ticketNum}`,
-          subject: tpl,
-          requester,
-          priority,
-          time: nowStr,
-        });
+      let wave: 1 | 2 | 3 = 1;
+      let plannedBatch = 1;
+
+      if (step < 4) {
+        wave = 1;
+        plannedBatch = 1;
+      } else if (step < 9) {
+        wave = 2;
+        plannedBatch = step >= 7 ? 2 : Math.random() < 0.4 ? 2 : 1;
+      } else {
+        wave = 3;
+        plannedBatch = 2 + Math.floor(Math.random() * 3);
       }
 
-      ticketCounterRef.current += batchSize;
-      const nextCount = ticketCounterRef.current;
-      setTicketCount(nextCount);
-      setTickets((prev) => [...newRows.reverse(), ...prev].slice(0, MAX_BOT_FLOOD_TICKETS));
-
-      if (ticks === 2) {
-        setNotifications((prev) => [
-          {
-            id: `flood_n_${Date.now()}_${ticks}`,
-            title: 'High Ticket Volume',
-            body: 'Elevated helpdesk activity across corporate departments.',
-            severity: 'warning',
-            time: nowStr,
-          },
-          ...prev,
-        ]);
-      }
-
-      if (nextCount >= MAX_BOT_FLOOD_TICKETS) {
-        window.clearInterval(interval);
-        setLocalFloodOverride(false);
-        if (syncState.events.botFlood.active) {
-          syncActions.setBotFlood(false, MAX_BOT_FLOOD_TICKETS);
+      floodTimerRef.current = window.setTimeout(() => {
+        if (cancelled) return;
+        const left = MAX_BOT_FLOOD_TICKETS - ticketCounterRef.current;
+        if (left <= 0) {
+          setLocalFloodOverride(false);
+          if (syncState.events.botFlood.active) {
+            syncActions.setBotFlood(false, MAX_BOT_FLOOD_TICKETS);
+          }
+          return;
         }
-      }
-    }, 120);
 
-    return () => window.clearInterval(interval);
+        const batchSize = Math.min(left, plannedBatch);
+        const baseNow = getSimulatedTimestamp();
+        const newRows: HelpdeskTicket[] = [];
+
+        for (let i = 0; i < batchSize; i++) {
+          const ticketNum = nextTicketNumRef.current++;
+          newRows.push(createFloodTicket(ticketNum, baseNow + i * 100, wave));
+        }
+
+        floodStepRef.current += 1;
+        floodAddedRef.current += batchSize;
+        ticketCounterRef.current += batchSize;
+        const addedAfter = floodAddedRef.current;
+        const nowStr = new Date(baseNow).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+
+        setTickets((prev) => [...newRows.reverse(), ...prev].slice(0, MAX_BOT_FLOOD_TICKETS));
+
+        if (addedAfter >= 5 && floodNotifPhaseRef.current < 1) {
+          floodNotifPhaseRef.current = 1;
+          setQueueSurgeAlert(true);
+          setNotifications((prev) => [
+            {
+              id: `flood_warn_${Date.now()}`,
+              title: 'High Ticket Volume',
+              body: 'Elevated helpdesk activity across corporate departments.',
+              severity: 'warning',
+              time: nowStr,
+            },
+            ...prev,
+          ]);
+        }
+
+        if (addedAfter >= 22 && floodNotifPhaseRef.current < 2) {
+          floodNotifPhaseRef.current = 2;
+          setQueueSurgeAlert(true);
+          setNotifications((prev) => [
+            {
+              id: `flood_crit_${Date.now()}`,
+              title: 'Automated Flood Signature Detected',
+              body: 'Ingress monitor flagged repetitive proxy requests targeting Helpdesk API.',
+              severity: 'critical',
+              time: nowStr,
+            },
+            ...prev,
+          ]);
+          fireOsNotification({
+            app: 'PRION Inc.',
+            title: 'High Ticket Volume — Flood Signature',
+            body: 'Ingress monitor flagged automated helpdesk queue saturation.',
+            variant: 'urgent',
+            onClick: () => setActiveTab('tickets'),
+          });
+        }
+
+        if (ticketCounterRef.current >= MAX_BOT_FLOOD_TICKETS) {
+          setLocalFloodOverride(false);
+          if (syncState.events.botFlood.active) {
+            syncActions.setBotFlood(false, MAX_BOT_FLOOD_TICKETS);
+          }
+          return;
+        }
+
+        scheduleNextWave();
+      }, delayMs);
+    };
+
+    scheduleNextWave();
+
+    return () => {
+      cancelled = true;
+      if (floodTimerRef.current !== null) {
+        window.clearTimeout(floodTimerRef.current);
+        floodTimerRef.current = null;
+      }
+    };
   }, [floodActive, syncState.events.botFlood.active]);
 
   useEffect(() => {
@@ -436,6 +523,130 @@ export default function PrionPage() {
       textClass: 'text-emerald-700',
     };
   }, [newPassword]);
+
+  const selectedTicket = useMemo(
+    () => tickets.find((t) => t.id === selectedTicketId) || null,
+    [tickets, selectedTicketId],
+  );
+
+  const ticketMetrics = useMemo(() => {
+    let open = 0;
+    let critical = 0;
+    let resolved = 0;
+    for (const t of tickets) {
+      if (t.status === 'Resolved') {
+        resolved += 1;
+      } else {
+        open += 1;
+      }
+      if (t.priority === 'CRITICAL') {
+        critical += 1;
+      }
+    }
+    return { total: tickets.length, open, critical, resolved };
+  }, [tickets]);
+
+  const filteredTickets = useMemo(() => {
+    const q = ticketSearch.trim().toLowerCase();
+    return tickets.filter((t) => {
+      if (ticketFilter === 'open' && t.status === 'Resolved') return false;
+      if (ticketFilter === 'critical' && t.priority !== 'CRITICAL') return false;
+      if (ticketFilter === 'resolved' && t.status !== 'Resolved') return false;
+      if (!q) return true;
+      return (
+        t.id.toLowerCase().includes(q) ||
+        t.subject.toLowerCase().includes(q) ||
+        t.requester.toLowerCase().includes(q) ||
+        t.department.toLowerCase().includes(q) ||
+        t.affectedService.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q)
+      );
+    });
+  }, [tickets, ticketFilter, ticketSearch]);
+
+  const handleUpdateTicketStatus = useCallback((ticketId: string, status: TicketStatus) => {
+    const timeStr = new Date(getSimulatedTimestamp()).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    setTickets((prev) =>
+      prev.map((t) => {
+        if (t.id !== ticketId) return t;
+        return {
+          ...t,
+          status,
+          assignee: t.assignee === 'Unassigned' ? 'Paolo Santos' : t.assignee,
+          workNotes: [
+            ...t.workNotes,
+            {
+              id: `${ticketId}-st-${Date.now()}`,
+              author: 'Paolo Santos',
+              role: 'IT Operations Desk',
+              time: timeStr,
+              body: `Updated ticket status to ${status}.`,
+              kind: 'tech',
+            },
+          ],
+        };
+      }),
+    );
+  }, []);
+
+  const handleAssignTicketToMe = useCallback((ticketId: string) => {
+    const timeStr = new Date(getSimulatedTimestamp()).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    setTickets((prev) =>
+      prev.map((t) => {
+        if (t.id !== ticketId) return t;
+        return {
+          ...t,
+          assignee: 'Paolo Santos',
+          workNotes: [
+            ...t.workNotes,
+            {
+              id: `${ticketId}-as-${Date.now()}`,
+              author: 'Paolo Santos',
+              role: 'IT Operations Desk',
+              time: timeStr,
+              body: 'Claimed ticket assignment from IT Operations queue.',
+              kind: 'tech',
+            },
+          ],
+        };
+      }),
+    );
+  }, []);
+
+  const handleAddTicketNote = useCallback((ticketId: string, body: string) => {
+    const timeStr = new Date(getSimulatedTimestamp()).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    setTickets((prev) =>
+      prev.map((t) => {
+        if (t.id !== ticketId) return t;
+        return {
+          ...t,
+          workNotes: [
+            ...t.workNotes,
+            {
+              id: `${ticketId}-wn-${Date.now()}`,
+              author: 'Paolo Santos',
+              role: 'IT Operations Desk',
+              time: timeStr,
+              body,
+              kind: 'tech',
+            },
+          ],
+        };
+      }),
+    );
+  }, []);
 
   const handleResetVictimTake = () => {
     clearLockoutTimers();
@@ -583,7 +794,7 @@ export default function PrionPage() {
           <nav className="flex items-center gap-1 overflow-x-auto no-scrollbar">
             {(
               [
-                { id: 'tickets', label: 'Tickets', icon: Ticket, badge: ticketCount > INITIAL_TICKET_SEED.length ? ticketCount : 0 },
+                { id: 'tickets', label: 'Tickets', icon: Ticket, badge: queueSurgeAlert ? ticketMetrics.open : 0 },
                 { id: 'mail', label: 'Mail', icon: Mail, badge: unreadMailCount },
                 { id: 'notifications', label: 'Notifications', icon: Bell, badge: criticalNotifCount },
                 { id: 'admin', label: 'Admin', icon: UserCheck, badge: 0 },
@@ -629,30 +840,130 @@ export default function PrionPage() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
         {activeTab === 'tickets' && (
-          <div className="space-y-5">
-
+          <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="text-2xl font-display font-bold text-slate-900">IT Support Queue</h2>
                 <p className="text-sm text-slate-600">
-                  Live corporate service tickets · Assigned to IT Operations Desk
+                  Live corporate service tickets · Assigned to IT Operations Desk · Click any ticket to inspect
                 </p>
               </div>
-              <div className="flex items-center gap-4 text-sm">
+              <div className="flex items-center gap-3 text-sm">
                 <div className="bg-white border border-slate-200 rounded-xl px-4 py-2.5">
                   <span className="text-slate-500">Open Tickets: </span>
                   <span
                     className={`font-mono text-lg font-extrabold tabular-nums ${
-                      floodActive || ticketCount > INITIAL_TICKET_SEED.length ? 'text-red-600' : 'text-[#0f2942]'
+                      queueSurgeAlert ? 'text-red-600' : 'text-[#0f2942]'
                     }`}
                   >
-                    {ticketCount}
+                    {ticketMetrics.open}
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
+                {(
+                  [
+                    { id: 'all', label: 'All', count: ticketMetrics.total },
+                    { id: 'open', label: 'Open', count: ticketMetrics.open },
+                    { id: 'critical', label: 'Critical', count: ticketMetrics.critical },
+                    { id: 'resolved', label: 'Resolved', count: ticketMetrics.resolved },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setTicketFilter(f.id)}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+                      ticketFilter === f.id
+                        ? 'bg-[#0f2942] text-white'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    <span>{f.label}</span>
+                    <span
+                      className={`font-mono tabular-nums ${
+                        ticketFilter === f.id ? 'text-sky-200' : 'text-slate-400'
+                      }`}
+                    >
+                      {f.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={ticketSearch}
+                  onChange={(e) => setTicketSearch(e.target.value)}
+                  placeholder="Search ID, subject, department..."
+                  className="w-full min-h-[40px] pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0f2942]"
+                />
+              </div>
+            </div>
+
+            <div className="md:hidden space-y-2.5">
+              {filteredTickets.length === 0 ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+                  No tickets match the current filter.
+                </div>
+              ) : (
+                filteredTickets.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSelectedTicketId(t.id)}
+                    className={`w-full text-left rounded-xl border p-4 transition-colors active:scale-[0.99] ${
+                      t.status === 'Resolved'
+                        ? 'bg-slate-50 border-slate-200 opacity-75'
+                        : t.priority === 'CRITICAL'
+                          ? 'bg-red-50/70 border-red-200 hover:bg-red-50'
+                          : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-xs font-extrabold text-[#0f2942] tabular-nums">
+                          {t.id}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-500">· {t.status}</span>
+                      </div>
+                      <span
+                        className={`text-xs font-extrabold shrink-0 ${
+                          t.priority === 'CRITICAL'
+                            ? 'text-red-600'
+                            : t.priority === 'High'
+                              ? 'text-amber-600'
+                              : 'text-slate-600'
+                        }`}
+                      >
+                        {t.priority}
+                      </span>
+                    </div>
+
+                    <p className="font-semibold text-[15px] text-slate-900 mt-1.5 leading-snug">
+                      {t.subject}
+                    </p>
+
+                    <div className="flex items-center justify-between gap-2 mt-2.5 text-xs text-slate-500">
+                      <span className="truncate">
+                        {t.requester} · {t.affectedService}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums shrink-0">
+                        {t.time}
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                      </span>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block bg-white border border-slate-200 rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
@@ -660,39 +971,90 @@ export default function PrionPage() {
                       <th className="py-3.5 px-4">Ticket ID</th>
                       <th className="py-3.5 px-4">Incident Subject</th>
                       <th className="py-3.5 px-4">Requester</th>
+                      <th className="py-3.5 px-4">Status</th>
                       <th className="py-3.5 px-4">Priority</th>
                       <th className="py-3.5 px-4 text-right">Logged</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-[15px]">
-                    {tickets.map((t) => (
-                      <tr
-                        key={t.id}
-                        className={t.priority === 'CRITICAL' ? 'bg-red-50/70' : 'hover:bg-slate-50'}
-                      >
-                        <td className="py-3.5 px-4 font-mono text-sm font-bold text-[#0f2942] whitespace-nowrap">
-                          {t.id}
-                        </td>
-                        <td className="py-3.5 px-4 font-semibold text-slate-900">{t.subject}</td>
-                        <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">{t.requester}</td>
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span
-                            className={`text-xs font-extrabold ${
-                              t.priority === 'CRITICAL'
-                                ? 'text-red-600'
-                                : t.priority === 'High'
-                                  ? 'text-amber-600'
-                                  : 'text-slate-600'
-                            }`}
-                          >
-                            {t.priority}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-mono text-sm text-slate-500 tabular-nums whitespace-nowrap">
-                          {t.time}
+                    {filteredTickets.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-10 px-4 text-center text-sm text-slate-500">
+                          No tickets match the current filter.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      filteredTickets.map((t) => (
+                        <tr
+                          key={t.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setSelectedTicketId(t.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedTicketId(t.id);
+                            }
+                          }}
+                          className={`group cursor-pointer transition-colors focus:outline-none focus:bg-sky-50 ${
+                            t.status === 'Resolved'
+                              ? 'bg-slate-50/70 text-slate-500 hover:bg-slate-100/70'
+                              : t.priority === 'CRITICAL'
+                                ? 'bg-red-50/70 hover:bg-red-100/70'
+                                : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <td className="py-3.5 px-4 font-mono text-sm font-bold text-[#0f2942] whitespace-nowrap tabular-nums">
+                            {t.id}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <p className="font-semibold text-slate-900 group-hover:text-[#0f2942] leading-snug">
+                              {t.subject}
+                            </p>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {t.category} · {t.affectedService} · <span className="font-mono">{t.workstationId}</span>
+                            </p>
+                          </td>
+                          <td className="py-3.5 px-4 text-sm text-slate-600 whitespace-nowrap">
+                            {t.requester}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span
+                              className={`inline-block text-xs font-bold px-2 py-0.5 rounded border ${
+                                t.status === 'Escalated'
+                                  ? 'bg-red-600 text-white border-red-600'
+                                  : t.status === 'In Progress'
+                                    ? 'bg-sky-50 text-sky-800 border-sky-200'
+                                    : t.status === 'Resolved'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : 'bg-slate-100 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              {t.status}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span
+                              className={`text-xs font-extrabold ${
+                                t.priority === 'CRITICAL'
+                                  ? 'text-red-600'
+                                  : t.priority === 'High'
+                                    ? 'text-amber-600'
+                                    : 'text-slate-600'
+                              }`}
+                            >
+                              {t.priority}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono text-sm text-slate-500 tabular-nums whitespace-nowrap">
+                            <span className="inline-flex items-center justify-end gap-2">
+                              <span>{t.time}</span>
+                              <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#0f2942] transition-colors" />
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1038,6 +1400,14 @@ export default function PrionPage() {
           </div>
         )}
       </main>
+
+      <TicketDetailModal
+        ticket={selectedTicket}
+        onClose={() => setSelectedTicketId(null)}
+        onUpdateStatus={handleUpdateTicketStatus}
+        onAssignToMe={handleAssignTicketToMe}
+        onAddWorkNote={handleAddTicketNote}
+      />
     </div>
   );
 }
