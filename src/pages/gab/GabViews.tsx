@@ -165,7 +165,8 @@ export function GabMessagesView() {
           ? 'PRION Staff GC'
           : state.facebool.liveTyping.thread === 'gab_usb_copy' ||
               state.facebool.liveTyping.thread === 'gab_preset_video' ||
-              state.facebool.liveTyping.thread === 'gab_hacked_back'
+              state.facebool.liveTyping.thread === 'gab_hacked_back' ||
+              state.facebool.liveTyping.thread === 'gab_usb_stakeout'
             ? 'Idle'
             : state.facebool.liveTyping.thread || 'Idle';
 

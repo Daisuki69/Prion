@@ -330,6 +330,13 @@ export default function GabPage() {
   }, [payrollOpened]);
 
   useEffect(() => {
+    if (activeSection === 'payroll' && searchParams.get('open') === '1') {
+      handleOpenPayroll();
+      navigate('/gab/payroll', { replace: true });
+    }
+  }, [activeSection, searchParams, handleOpenPayroll, navigate]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;

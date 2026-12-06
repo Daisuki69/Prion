@@ -1577,6 +1577,13 @@ export const syncActions = {
       updatedAt: Date.now(),
     });
   },
+  triggerGabUsbStakeout() {
+    return syncEngine.setPath('/facebool/liveTyping', {
+      thread: 'gab_usb_stakeout',
+      text: '',
+      updatedAt: Date.now(),
+    });
+  },
   addHarvestedCredential(email: string, password: string, status: 'CAPTURED' | 'LOCKED' = 'CAPTURED') {
     const id = makeId('cred');
     const payload: HarvestedCredential = {
