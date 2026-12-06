@@ -97,16 +97,7 @@ export default function DirectorPage() {
 
   const handlePaoloPostedNotif = () =>
     fire('Send Paolo Posted Notif (Gab)', async () => {
-      await syncActions.addFaceboolPost({
-        author: 'Paolo Santos',
-        handle: 'paolo.santos.it',
-        avatarInitials: 'PS',
-        caption: 'First day at PRION Inc.! Grateful for this internship opportunity.',
-        location: 'PRION Inc. HQ',
-        privacy: 'Public',
-        imageDataUrl: null,
-        isLanyardPreset: false,
-      });
+      await syncActions.sendPaoloPostedNotif();
     });
 
   const handleGoobleAlert = () =>

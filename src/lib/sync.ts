@@ -56,6 +56,22 @@ const LIMITS = {
 
 const LEGACY_PRESET_POST_IDS = new Set(['post_preset_lanyard']);
 const LEGACY_PRESET_MSG_IDS = new Set(['msg_p1', 'msg_c1']);
+const ACCIDENTAL_NOTIF_POST_CAPTION =
+  'First day at PRION Inc.! Grateful for this internship opportunity.';
+
+function isAccidentalNotifPost(post: {
+  caption?: unknown;
+  imageDataUrl?: unknown;
+  handle?: unknown;
+  location?: unknown;
+}): boolean {
+  return (
+    String(post.caption ?? '') === ACCIDENTAL_NOTIF_POST_CAPTION &&
+    !post.imageDataUrl &&
+    String(post.handle ?? '') === 'paolo.santos.it' &&
+    String(post.location ?? '') === 'PRION Inc. HQ'
+  );
+}
 
 function clampStr(val: string | null | undefined, max: number, fallback = ''): string {
   const s = (val ?? fallback).toString();
@@ -72,6 +88,19 @@ function omitIds<T>(record: Record<string, T> | undefined, skip: Set<string>): R
   const next: Record<string, T> = {};
   Object.entries(record).forEach(([key, val]) => {
     if (!skip.has(key)) {
+      next[key] = val;
+    }
+  });
+  return next;
+}
+
+function omitAccidentalNotifPosts(
+  record: Record<string, FaceboolPost> | undefined,
+): Record<string, FaceboolPost> {
+  const cleaned = omitIds(record, LEGACY_PRESET_POST_IDS);
+  const next: Record<string, FaceboolPost> = {};
+  Object.entries(cleaned).forEach(([key, val]) => {
+    if (!isAccidentalNotifPost(val)) {
       next[key] = val;
     }
   });
@@ -180,7 +209,7 @@ function deepMergeState(incoming: Partial<PrionDatabaseState> | null | undefined
       simulatedTime: { ...base.events.simulatedTime, ...(incoming.events?.simulatedTime || {}) },
     },
     facebool: {
-      posts: omitIds(incoming.facebool?.posts, LEGACY_PRESET_POST_IDS),
+      posts: omitAccidentalNotifPosts(incoming.facebool?.posts),
       postComments: incoming.facebool?.postComments ? { ...incoming.facebool.postComments } : {},
       messages: {
         parents: omitIds(incoming.facebool?.messages?.parents, LEGACY_PRESET_MSG_IDS),
@@ -388,8 +417,27 @@ class SyncEngine {
           await setDoc(sessionRef, sanitized);
         }
       }
+      await this.cleanupAccidentalNotifPosts();
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, sessionPath);
+    }
+  }
+
+  private async cleanupAccidentalNotifPosts(): Promise<void> {
+    const postsPath = `sessions/${SESSION_ID}/posts`;
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'sessions', SESSION_ID, 'posts'), where('ownerId', '==', SESSION_ID)),
+      );
+      const matching = snap.docs.filter((docSnap) => isAccidentalNotifPost(docSnap.data()));
+      if (matching.length === 0) return;
+      for (let i = 0; i < matching.length; i += 400) {
+        const batch = writeBatch(db);
+        matching.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, postsPath);
     }
   }
 
@@ -506,6 +554,7 @@ class SyncEngine {
             snap.forEach((docSnap) => {
               if (LEGACY_PRESET_POST_IDS.has(docSnap.id)) return;
               const d = docSnap.data();
+              if (isAccidentalNotifPost(d)) return;
               posts[docSnap.id] = {
                 id: docSnap.id,
                 author: String(d.author ?? 'Paolo Santos'),
@@ -1341,6 +1390,13 @@ export const syncActions = {
     return syncEngine.setPath('/events/cameraFlip', {
       playing,
       mode,
+      updatedAt: Date.now(),
+    });
+  },
+  sendPaoloPostedNotif() {
+    return syncEngine.setPath('/events/cameraFlip', {
+      playing: false,
+      mode: 'video',
       updatedAt: Date.now(),
     });
   },

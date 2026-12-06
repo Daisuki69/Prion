@@ -10,26 +10,57 @@ export function useGabPaoloPostNotifier(enabled: boolean): void {
 
   const armedRef = useRef(false);
   const knownPostIdsRef = useRef<Set<string>>(new Set());
+  const lastDirectorCueAtRef = useRef<number>(state.events.cameraFlip.updatedAt);
+
   const latestPostsRef = useRef(state.facebool.posts);
   latestPostsRef.current = state.facebool.posts;
 
+  const latestCueAtRef = useRef(state.events.cameraFlip.updatedAt);
+  latestCueAtRef.current = state.events.cameraFlip.updatedAt;
+
   useEffect(() => {
-    if (!enabled) {
-      armedRef.current = false;
-      return;
-    }
-    if (!connected) {
+    if (!enabled || !connected) {
       armedRef.current = false;
       return;
     }
 
     const timer = window.setTimeout(() => {
       knownPostIdsRef.current = new Set(Object.keys(latestPostsRef.current));
+      lastDirectorCueAtRef.current = latestCueAtRef.current;
       armedRef.current = true;
-    }, 650);
+    }, 550);
 
     return () => window.clearTimeout(timer);
   }, [enabled, connected]);
+
+  useEffect(() => {
+    const cueAt = state.events.cameraFlip.updatedAt;
+    if (!enabled || !armedRef.current) {
+      if (!armedRef.current) {
+        lastDirectorCueAtRef.current = cueAt;
+      }
+      return;
+    }
+
+    if (cueAt > 0 && cueAt !== lastDirectorCueAtRef.current) {
+      lastDirectorCueAtRef.current = cueAt;
+      const existingPaoloPosts = Object.values(latestPostsRef.current)
+        .filter((p) => p.handle === 'paolo.santos.it' || p.author.toLowerCase().includes('paolo'))
+        .sort((a, b) => b.createdAt - a.createdAt);
+      const latestExisting = existingPaoloPosts[0];
+      fireOsNotification({
+        app: 'Facebool',
+        title: 'Paolo Santos posted on Facebool',
+        body:
+          latestExisting?.caption ||
+          (latestExisting?.location
+            ? `Shared a new post at ${latestExisting.location}.`
+            : 'Shared a new post on Facebool.'),
+        variant: 'default',
+        onClick: () => navigate('/facebool?as=gab'),
+      });
+    }
+  }, [enabled, state.events.cameraFlip.updatedAt, navigate]);
 
   useEffect(() => {
     if (!enabled || !armedRef.current) {
