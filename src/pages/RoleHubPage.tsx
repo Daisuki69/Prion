@@ -17,6 +17,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { NotificationManager } from '../components/NotificationManager';
+import { useGabPaoloPostNotifier } from '../lib/useGabPaoloPostNotifier';
 
 export type RoleHubId = 'cybersecurity' | 'paolo' | 'gab' | 'gab-spyware';
 
@@ -169,6 +170,7 @@ const ROLE_HUB_ITEMS: Record<RoleHubId, HubActionItem[]> = {
 export default function RoleHubPage({ role }: { role: RoleHubId }) {
   const items = ROLE_HUB_ITEMS[role];
   const meta = HUB_META[role];
+  useGabPaoloPostNotifier(role === 'gab' || role === 'gab-spyware');
 
   return (
     <div className="min-h-screen bg-[#090A0D] text-zinc-100 flex flex-col">

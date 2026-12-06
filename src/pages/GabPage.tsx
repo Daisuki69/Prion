@@ -17,8 +17,10 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { NotificationManager } from '../components/NotificationManager';
 import { playNotificationChime } from '../lib/audio';
 import { getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
+import { useGabPaoloPostNotifier } from '../lib/useGabPaoloPostNotifier';
 import {
   GabAiView,
   GabBuyerView,
@@ -104,6 +106,8 @@ export default function GabPage() {
   const navigate = useNavigate();
   const state = useSyncState();
   const simNow = useSimulatedNow(1000);
+
+  useGabPaoloPostNotifier(true);
 
   const activeSection: GabSectionId | null =
     section && VALID_SECTIONS.has(section as GabSectionId) ? (section as GabSectionId) : null;
@@ -555,6 +559,7 @@ export default function GabPage() {
 
   return (
     <div className="min-h-screen bg-[#090A0D] text-zinc-100 flex">
+      <NotificationManager theme="dark" />
       <aside className="hidden lg:block w-[248px] shrink-0 bg-[#0D0F13] border-r border-white/[0.07] sticky top-0 h-screen">
         {renderSidebarContent()}
       </aside>

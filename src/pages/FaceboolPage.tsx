@@ -32,6 +32,7 @@ import {
   type AmbientPost,
 } from '../lib/faceboolAmbient';
 import { compressImageFile, getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
+import { useGabPaoloPostNotifier } from '../lib/useGabPaoloPostNotifier';
 import type { FaceboolComment, FaceboolPost } from '../lib/types';
 
 type ProfileRole = 'paolo' | 'gab';
@@ -178,6 +179,7 @@ export default function FaceboolPage() {
   const initialRole: ProfileRole = urlRoleParam === 'gab' ? 'gab' : 'paolo';
 
   const [activeRole, setActiveRole] = useState<ProfileRole>(initialRole);
+  useGabPaoloPostNotifier(activeRole === 'gab');
   const [loggedIn, setLoggedIn] = useState<boolean>(searchParams.get('login') !== '1');
   const [loginEmail, setLoginEmail] = useState(PROFILES[initialRole].email);
   const [loginPassword, setLoginPassword] = useState('');

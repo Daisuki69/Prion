@@ -95,6 +95,20 @@ export default function DirectorPage() {
       );
     });
 
+  const handlePaoloPostedNotif = () =>
+    fire('Send Paolo Posted Notif (Gab)', async () => {
+      await syncActions.addFaceboolPost({
+        author: 'Paolo Santos',
+        handle: 'paolo.santos.it',
+        avatarInitials: 'PS',
+        caption: 'First day at PRION Inc.! Grateful for this internship opportunity.',
+        location: 'PRION Inc. HQ',
+        privacy: 'Public',
+        imageDataUrl: null,
+        isLanyardPreset: false,
+      });
+    });
+
   const handleGoobleAlert = () =>
     fire('Gooble Find My Device OS Alert', async () => {
       await syncActions.sendGoobleAlert(
@@ -279,7 +293,7 @@ export default function DirectorPage() {
           <h2 className="text-sm font-display font-bold text-slate-300 tracking-wide">
             FEED, ALERTS &amp; QUEUE
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={handleParentCongrats}
@@ -287,6 +301,15 @@ export default function DirectorPage() {
             >
               <MessageSquare className="w-5 h-5 shrink-0" />
               <span className="text-sm leading-tight">Send Parent Congrats Reply</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handlePaoloPostedNotif}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
+            >
+              <MessageSquare className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Send Paolo Posted Notif</span>
             </button>
 
             <button
