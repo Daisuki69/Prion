@@ -34,7 +34,7 @@ const ROLE_CARDS = [
   {
     to: '/hub/gab',
     title: 'Gab',
-    subtitle: 'Spyware, OSINT lookup, Buyer chat, Workbench, and Payroll',
+    subtitle: 'Spyware, OSINT, Buyer chat, AI, Workbench, and Payroll',
     icon: Terminal,
     accent: 'text-emerald-400',
   },

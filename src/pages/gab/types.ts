@@ -4,6 +4,7 @@ export type GabSectionId =
   | 'phishing'
   | 'osint'
   | 'buyer'
+  | 'ai'
   | 'workbench'
   | 'payroll';
 

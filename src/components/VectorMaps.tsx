@@ -23,43 +23,57 @@ export function GoobleCommuteMap({
         <path d="M 480 30 L 480 390" />
         <path d="M 30 305 L 690 305" />
       </g>
-      <path
-        d="M 185 110 L 385 190 L 545 310"
-        fill="none"
-        stroke="#1a73e8"
-        strokeWidth="5"
-        strokeDasharray="10 8"
-      />
 
-      <g transform="translate(185, 110)">
-        <circle r="22" fill="#1a73e8" opacity="0.16" />
-        <circle r="9" fill="#1a73e8" stroke="#ffffff" strokeWidth="3" />
-        <rect x="-86" y="-48" width="172" height="32" rx="6" fill="#0f2942" />
-        <text x="0" y="-27" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="700">
-          PRION Inc. (9AM–6PM)
-        </text>
-      </g>
+      {pinged ? (
+        <>
+          <path
+            d="M 185 110 L 385 190 L 545 310"
+            fill="none"
+            stroke="#1a73e8"
+            strokeWidth="5"
+            strokeDasharray="10 8"
+          />
 
-      <g transform="translate(385, 190)">
-        <circle r="20" fill="#ea8600" opacity="0.18" />
-        <circle r="9" fill="#ea8600" stroke="#ffffff" strokeWidth="3" />
-        <rect x="-112" y="-48" width="224" height="32" rx="6" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
-        <text x="0" y="-27" textAnchor="middle" fill="#0f172a" fontSize="12" fontWeight="700">
-          Kapehan Study Spot (7:30PM–9PM)
-        </text>
-      </g>
+          <g transform="translate(185, 110)">
+            <circle r="22" fill="#1a73e8" opacity="0.16" />
+            <circle r="9" fill="#1a73e8" stroke="#ffffff" strokeWidth="3" />
+            <rect x="-86" y="-48" width="172" height="32" rx="6" fill="#0f2942" />
+            <text x="0" y="-27" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="700">
+              PRION Inc. (9AM–6PM)
+            </text>
+          </g>
 
-      <g transform="translate(545, 310)">
-        <circle r={pinged ? '46' : '28'} fill="#16a34a" opacity={pinged ? '0.28' : '0.18'}>
-          <animate attributeName="r" values="18;46;18" dur="1.8s" repeatCount="indefinite" />
-          <animate attributeName="opacity" values="0.35;0.05;0.35" dur="1.8s" repeatCount="indefinite" />
-        </circle>
-        <circle r="11" fill="#16a34a" stroke="#ffffff" strokeWidth="3.5" />
-        <rect x="-98" y="18" width="196" height="34" rx="6" fill="#14532d" />
-        <text x="0" y="39" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="700">
-          Last Bus Stop ({currentTimeLabel || '9:15 PM'}) • LIVE
-        </text>
-      </g>
+          <g transform="translate(385, 190)">
+            <circle r="20" fill="#ea8600" opacity="0.18" />
+            <circle r="9" fill="#ea8600" stroke="#ffffff" strokeWidth="3" />
+            <rect x="-112" y="-48" width="224" height="32" rx="6" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
+            <text x="0" y="-27" textAnchor="middle" fill="#0f172a" fontSize="12" fontWeight="700">
+              Kapehan Study Spot (7:30PM–9PM)
+            </text>
+          </g>
+
+          <g transform="translate(545, 310)">
+            <circle r="46" fill="#16a34a" opacity="0.28">
+              <animate attributeName="r" values="18;46;18" dur="1.8s" repeatCount="indefinite" />
+              <animate attributeName="opacity" values="0.35;0.05;0.35" dur="1.8s" repeatCount="indefinite" />
+            </circle>
+            <circle r="11" fill="#16a34a" stroke="#ffffff" strokeWidth="3.5" />
+            <rect x="-98" y="18" width="196" height="34" rx="6" fill="#14532d" />
+            <text x="0" y="39" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="700">
+              Last Bus Stop ({currentTimeLabel || '9:15 PM'}) • LIVE
+            </text>
+          </g>
+        </>
+      ) : (
+        <g transform="translate(360, 200)">
+          <circle r="54" fill="none" stroke="#94a3b8" strokeWidth="1.5" strokeDasharray="6 6" opacity="0.5" />
+          <circle r="6" fill="#64748b" opacity="0.45" />
+          <rect x="-130" y="22" width="260" height="32" rx="8" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
+          <text x="0" y="42" textAnchor="middle" fill="#475569" fontSize="12" fontWeight="700">
+            Click Ping / Locate Device to lock GPS
+          </text>
+        </g>
+      )}
 
       <text x="20" y="404" fill="#64748b" fontSize="11" fontWeight="600">
         METRO MANILA SECTOR 4 • GOOBLE VECTOR MAPS

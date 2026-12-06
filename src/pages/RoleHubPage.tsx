@@ -5,6 +5,7 @@ import {
   Building2,
   Camera,
   ChevronRight,
+  Cpu,
   Eye,
   FileSpreadsheet,
   MailWarning,
@@ -110,6 +111,13 @@ const ROLE_HUB_ITEMS: Record<RoleHubId, HubActionItem[]> = {
       subtitle: 'Encrypted onion escrow messaging',
       icon: Wallet,
       accent: 'text-zinc-200',
+    },
+    {
+      to: '/gab/ai',
+      label: 'AI',
+      subtitle: 'Scripted zero-day module synthesizer',
+      icon: Cpu,
+      accent: 'text-emerald-400',
     },
     {
       to: '/gab/workbench',

@@ -28,9 +28,6 @@ export default function GooblePage() {
     await syncActions.sendGoobleAlert(
       'Gooble Security Alert: New sign-in on Gooble Find My Device from Linux Proxy (Metro Manila)',
     );
-    window.setTimeout(() => {
-      setPinged(false);
-    }, 3500);
   };
 
   return (
@@ -185,8 +182,8 @@ export default function GooblePage() {
                     <h2 className="text-lg font-display font-extrabold text-slate-900">
                       Paolo&apos;s Smartphone
                     </h2>
-                    <p className="text-sm font-bold text-emerald-700 mt-0.5">
-                      ONLINE • ACTIVE CELLULAR
+                    <p className={`text-sm font-bold mt-0.5 ${pinged ? 'text-emerald-700' : 'text-slate-500'}`}>
+                      {pinged ? 'ONLINE • ACTIVE CELLULAR' : 'STANDBY • AWAITING LOCATION PING'}
                     </p>
                     <div className="flex items-center gap-1.5 text-sm font-semibold text-amber-700 mt-1">
                       <BatteryLow className="w-4 h-4" />
@@ -195,20 +192,26 @@ export default function GooblePage() {
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-200 space-y-2 text-sm text-slate-700">
-                  <div className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-blue-600 shrink-0" />
-                    <span>PRION Inc. (9:00 AM – 6:00 PM)</span>
+                {pinged ? (
+                  <div className="pt-3 border-t border-slate-200 space-y-2 text-sm text-slate-700">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-blue-600 shrink-0" />
+                      <span>PRION Inc. (9:00 AM – 6:00 PM)</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>Kapehan Study Spot (7:30 PM – 9:00 PM)</span>
+                    </div>
+                    <div className="flex items-center gap-2 font-bold text-slate-900">
+                      <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Last Bus Stop ({currentSimTime}) • CURRENT</span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Kapehan Study Spot (7:30 PM – 9:00 PM)</span>
+                ) : (
+                  <div className="pt-3 border-t border-slate-200 text-xs text-slate-500">
+                    Location history hidden until device responds to an active ping.
                   </div>
-                  <div className="flex items-center gap-2 font-bold text-slate-900">
-                    <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Last Bus Stop ({currentSimTime}) • CURRENT</span>
-                  </div>
-                </div>
+                )}
               </div>
 
               <button

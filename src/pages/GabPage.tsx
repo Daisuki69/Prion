@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import {
   Camera,
   ChevronRight,
+  Cpu,
   FileSpreadsheet,
   LayoutGrid,
   MailWarning,
@@ -19,6 +20,7 @@ import {
 import { playNotificationChime } from '../lib/audio';
 import { getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
 import {
+  GabAiView,
   GabBuyerView,
   GabCameraView,
   GabMessagesView,
@@ -63,6 +65,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   {
     title: 'Operations',
     items: [
+      { id: 'ai', label: 'AI', group: 'Operations', icon: Cpu },
       { id: 'workbench', label: 'Workbench', group: 'Operations', icon: Terminal },
       { id: 'payroll', label: 'Payroll', group: 'Operations', icon: FileSpreadsheet },
     ],
@@ -77,6 +80,7 @@ const VALID_SECTIONS = new Set<GabSectionId>([
   'phishing',
   'osint',
   'buyer',
+  'ai',
   'workbench',
   'payroll',
 ]);
@@ -126,6 +130,17 @@ export default function GabPage() {
     },
   ]);
 
+  const [aiPrompt, setAiPrompt] = useState('Mobile Implant Telemetry Bridge');
+  const [aiRunning, setAiRunning] = useState(false);
+  const [aiProgress, setAiProgress] = useState(0);
+  const [aiLogs, setAiLogs] = useState<string[]>([
+    '[SANDBOX] Neural compiler v4.2 ready.',
+    '[SANDBOX] Select a preset or enter a target specification.',
+  ]);
+  const [aiSnippet, setAiSnippet] = useState<string>(
+    '// Waiting for synthesis trigger...\nmodule PRION_STAGE_PROP {\n  target: "UNBOUND"\n}',
+  );
+
   const [usbRunning, setUsbRunning] = useState(false);
   const [usbProgress, setUsbProgress] = useState(0);
   const [usbLogs, setUsbLogs] = useState<string[]>([
@@ -140,6 +155,7 @@ export default function GabPage() {
   const [payrollOpened, setPayrollOpened] = useState(false);
 
   const lastPayoutUpdatedRef = useRef<number>(state.events.anonBuyerPayout.updatedAt);
+  const aiTimersRef = useRef<number[]>([]);
   const usbTimersRef = useRef<number[]>([]);
   const breadcrumbRef = useRef<HTMLElement | null>(null);
 
@@ -192,14 +208,74 @@ export default function GabPage() {
     };
   }, [openCrumbMenu]);
 
+  const clearAiTimers = useCallback(() => {
+    aiTimersRef.current.forEach((id) => window.clearTimeout(id));
+    aiTimersRef.current = [];
+  }, []);
+
   const clearUsbTimers = useCallback(() => {
     usbTimersRef.current.forEach((id) => window.clearTimeout(id));
     usbTimersRef.current = [];
   }, []);
 
   useEffect(() => {
-    return () => clearUsbTimers();
-  }, [clearUsbTimers]);
+    return () => {
+      clearAiTimers();
+      clearUsbTimers();
+    };
+  }, [clearAiTimers, clearUsbTimers]);
+
+  const generateAiModule = useCallback(() => {
+    if (aiRunning || !aiPrompt.trim()) return;
+    clearAiTimers();
+    const spec = aiPrompt.trim();
+    setAiRunning(true);
+    setAiProgress(12);
+    setAiLogs([
+      `[${new Date(getSimulatedTimestamp()).toLocaleTimeString([], { hour12: false })}] PARSING SPEC: "${spec}"`,
+      `[${new Date(getSimulatedTimestamp()).toLocaleTimeString([], { hour12: false })}] ALLOCATING LOCAL SYNTHESIS SANDBOX...`,
+    ]);
+    setAiSnippet(
+      `// Synthesizing module...\nconst spec = ${JSON.stringify(spec)};\nconst status = "BUILDING";`,
+    );
+
+    const steps = [
+      {
+        delay: 850,
+        progress: 38,
+        line: 'RESOLVING TARGET TELEMETRY PROFILE & INTERFACE HOOKS...',
+        code: `const moduleConfig = {\n  name: "PRION_STAGE_PROP",\n  profile: ${JSON.stringify(spec)},\n  transport: "wss://relay.internal",\n};`,
+      },
+      {
+        delay: 1800,
+        progress: 72,
+        line: 'GENERATING ENCRYPTED WRAPPER & UI SILENT DISPATCHER...',
+        code: `const moduleConfig = {\n  name: "PRION_STAGE_PROP",\n  profile: ${JSON.stringify(spec)},\n  transport: "wss://relay.internal",\n  channels: ["camera", "audio", "messenger"],\n  stealthFlag: true,\n};`,
+      },
+      {
+        delay: 2800,
+        progress: 100,
+        line: 'PACKAGE COMPLETE — SHA256 VERIFIED (PASS) · READY FOR USB WORKBENCH',
+        code: `export const compiledPackage = {\n  id: "PRION-USB-STAGE2",\n  profile: ${JSON.stringify(spec)},\n  channels: ["camera", "audio", "messenger"],\n  stealthFlag: true,\n  checksum: "8f4a9c21d04e",\n  status: "READY",\n};`,
+      },
+    ];
+
+    steps.forEach((s) => {
+      const tid = window.setTimeout(() => {
+        setAiProgress(s.progress);
+        setAiLogs((prev) => [
+          ...prev,
+          `[${new Date(getSimulatedTimestamp()).toLocaleTimeString([], { hour12: false })}] ${s.line}`,
+        ]);
+        setAiSnippet(s.code);
+        if (s.progress === 100) {
+          setAiRunning(false);
+          playNotificationChime('default');
+        }
+      }, s.delay);
+      aiTimersRef.current.push(tid);
+    });
+  }, [aiRunning, aiPrompt, clearAiTimers]);
 
   const executeUsbPayload = useCallback(() => {
     if (usbRunning) return;
@@ -254,7 +330,10 @@ export default function GabPage() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.code === 'Space') {
-        if (activeSection === 'workbench') {
+        if (activeSection === 'ai') {
+          e.preventDefault();
+          generateAiModule();
+        } else if (activeSection === 'workbench') {
           e.preventDefault();
           executeUsbPayload();
         } else if (activeSection === 'payroll') {
@@ -265,7 +344,7 @@ export default function GabPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeSection, executeUsbPayload, handleOpenPayroll]);
+  }, [activeSection, generateAiModule, executeUsbPayload, handleOpenPayroll]);
 
   useEffect(() => {
     const payout = state.events.anonBuyerPayout;
@@ -365,7 +444,12 @@ export default function GabPage() {
   };
 
   const handleClearSessionLogs = () => {
+    clearAiTimers();
     clearUsbTimers();
+    setAiRunning(false);
+    setAiProgress(0);
+    setAiLogs(['[WIPED] Neural compiler sandbox cleared.']);
+    setAiSnippet('// Waiting for synthesis trigger...\nmodule PRION_STAGE_PROP {\n  target: "UNBOUND"\n}');
     setUsbRunning(false);
     setUsbProgress(0);
     setUsbLogs(['[WIPED] Local operator session buffer cleared.']);
@@ -709,6 +793,17 @@ export default function GabPage() {
               buyerDraft={buyerDraft}
               setBuyerDraft={setBuyerDraft}
               onSendBuyerMessage={handleSendBuyerMessage}
+            />
+          )}
+          {activeSection === 'ai' && (
+            <GabAiView
+              aiPrompt={aiPrompt}
+              setAiPrompt={setAiPrompt}
+              aiRunning={aiRunning}
+              aiProgress={aiProgress}
+              aiLogs={aiLogs}
+              aiSnippet={aiSnippet}
+              onGenerateModule={generateAiModule}
             />
           )}
           {activeSection === 'workbench' && (

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Check,
+  Cpu,
   Database,
   FileSpreadsheet,
   Globe,
@@ -849,6 +850,154 @@ export function GabWorkbenchView({
             >
               {usbRunning ? 'Executing Payload...' : 'Execute USB Payload'}
             </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+const AI_PRESETS = [
+  'Mobile Implant Telemetry Bridge',
+  'PRION SSO Verification Stub',
+  'USB Stage-2 Archive Wrapper',
+] as const;
+
+interface GabAiViewProps {
+  aiPrompt: string;
+  setAiPrompt: (value: string) => void;
+  aiRunning: boolean;
+  aiProgress: number;
+  aiLogs: string[];
+  aiSnippet: string;
+  onGenerateModule: () => void;
+}
+
+export function GabAiView({
+  aiPrompt,
+  setAiPrompt,
+  aiRunning,
+  aiProgress,
+  aiLogs,
+  aiSnippet,
+  onGenerateModule,
+}: GabAiViewProps) {
+  return (
+    <div className="max-w-4xl space-y-8">
+      <div>
+        <h1 className="text-xl font-display font-semibold tracking-tight text-zinc-100 [text-wrap:balance]">
+          AI Zero-Day Module Synthesizer
+        </h1>
+        <p className="text-sm text-zinc-400 mt-1">
+          Automated offline code synthesis and portable module packaging for field operations.
+        </p>
+      </div>
+
+      <section className="bg-[#111318] border border-white/[0.08] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-white/[0.07] bg-[#0D0F13] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Cpu className="w-4 h-4 text-emerald-400" />
+            <div>
+              <h2 className="text-sm font-display font-semibold text-zinc-100">
+                Neural Compiler · Local Sandbox
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Synthesize custom module manifest and stage binary for USB Workbench
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-mono text-emerald-400 tabular-nums">{aiProgress}%</span>
+        </div>
+
+        <div className="p-5 space-y-5">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              {AI_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setAiPrompt(preset)}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-medium transition-colors ${
+                    aiPrompt === preset
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                      : 'bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                placeholder="Describe target module profile..."
+                className="flex-1 min-h-[44px] rounded-lg bg-[#090A0D] border border-white/[0.08] px-3.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500/60"
+              />
+              <button
+                type="button"
+                onClick={onGenerateModule}
+                disabled={aiRunning || !aiPrompt.trim()}
+                className="min-h-[44px] px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-medium whitespace-nowrap shrink-0 transition-colors"
+              >
+                {aiRunning ? 'Synthesizing...' : 'Generate Module'}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-zinc-300 font-medium">
+                {aiRunning
+                  ? 'Synthesizing AST & verifying module checksum...'
+                  : aiProgress === 100
+                    ? 'Build complete · Ready for Portable USB transfer'
+                    : 'Model idle · Select preset or enter specification'}
+              </span>
+              <span className="text-zinc-500">Shortcut: press Space to generate</span>
+            </div>
+            <div className="h-2 rounded-full bg-[#090A0D] overflow-hidden border border-white/[0.05]">
+              <div
+                style={{ width: `${aiProgress}%` }}
+                className="h-full bg-emerald-500 transition-all duration-300"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-6 rounded-lg bg-[#090A0D] border border-white/[0.07] p-4 font-mono text-xs space-y-2 min-h-[210px] overflow-x-auto">
+              {aiLogs.map((line, idx) => (
+                <p
+                  key={idx}
+                  className={
+                    line.includes('PASS') || line.includes('READY') || line.includes('COMPLETE')
+                      ? 'text-emerald-400'
+                      : 'text-zinc-400'
+                  }
+                >
+                  {line}
+                </p>
+              ))}
+            </div>
+
+            <div className="lg:col-span-6 rounded-lg bg-[#090A0D] border border-white/[0.07] p-4 font-mono text-xs text-zinc-300 min-h-[210px] overflow-x-auto whitespace-pre leading-relaxed">
+              {aiSnippet}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <span className="text-xs font-mono text-zinc-500">
+              Output target: PRION-USB-STAGE2.bin
+            </span>
+            <Link
+              to="/gab/workbench"
+              className="min-h-[40px] px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-100 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span>Send to Workbench</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
+            </Link>
           </div>
         </div>
       </section>
