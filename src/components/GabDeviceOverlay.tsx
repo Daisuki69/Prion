@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, FileText, HardDrive, Radio, ShieldCheck, Terminal, Usb, X } from 'lucide-react';
 import { playNotificationChime } from '../lib/audio';
 import { useSimulatedNow, useSyncState } from '../lib/sync';
+import { GabHackedTakeover } from './GabHackedTakeover';
 
 export function isGabRoute(pathname: string, search: string): boolean {
   const params = new URLSearchParams(search);
@@ -16,7 +17,7 @@ export function isGabRoute(pathname: string, search: string): boolean {
   );
 }
 
-type GabOverlayPhase = 'none' | 'handshake' | 'copying' | 'complete' | 'pdf-modal';
+type GabOverlayPhase = 'none' | 'handshake' | 'copying' | 'complete' | 'pdf-modal' | 'hacked-back';
 type GabOverlayMode = 'copy' | 'stakeout';
 
 interface ImportEntry {
@@ -101,6 +102,8 @@ export function GabDeviceOverlay() {
   const lastHandledCopyRef = useRef<number>(lt.thread === 'gab_usb_copy' ? lt.updatedAt : 0);
   const lastHandledPresetRef = useRef<number>(lt.thread === 'gab_preset_video' ? lt.updatedAt : 0);
   const lastHandledStakeoutRef = useRef<number>(lt.thread === 'gab_usb_stakeout' ? lt.updatedAt : 0);
+  const lastHandledHackedBackRef = useRef<number>(lt.thread === 'gab_hacked_back' ? lt.updatedAt : 0);
+  const [hackedCueKey, setHackedCueKey] = useState(0);
 
   const clearScheduled = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -229,6 +232,20 @@ export function GabDeviceOverlay() {
     }
 
     if (
+      lt.thread === 'gab_hacked_back' &&
+      lt.text === '' &&
+      lt.updatedAt > 0 &&
+      lt.updatedAt !== lastHandledHackedBackRef.current
+    ) {
+      lastHandledHackedBackRef.current = lt.updatedAt;
+      if (!hydratedRef.current) return;
+      clearScheduled();
+      setHackedCueKey(lt.updatedAt);
+      setPhase('hacked-back');
+      return;
+    }
+
+    if (
       lt.thread === 'gab_preset_video' &&
       lt.text === '' &&
       lt.updatedAt > 0 &&
@@ -261,6 +278,18 @@ export function GabDeviceOverlay() {
 
   if (!onGabScreen || phase === 'none') {
     return null;
+  }
+
+  if (phase === 'hacked-back') {
+    return (
+      <GabHackedTakeover
+        key={hackedCueKey}
+        onDismiss={() => {
+          clearScheduled();
+          setPhase('none');
+        }}
+      />
+    );
   }
 
   if (phase === 'pdf-modal') {

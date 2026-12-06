@@ -11,18 +11,12 @@ export function useGabPaoloPostNotifier(enabled: boolean): void {
   const armedRef = useRef(false);
   const knownPostIdsRef = useRef<Set<string>>(new Set());
   const lastDirectorCueAtRef = useRef<number>(state.events.cameraFlip.updatedAt);
-  const lastHackedBackAtRef = useRef<number>(
-    state.facebool.liveTyping.thread === 'gab_hacked_back' ? state.facebool.liveTyping.updatedAt : 0,
-  );
 
   const latestPostsRef = useRef(state.facebool.posts);
   latestPostsRef.current = state.facebool.posts;
 
   const latestCueAtRef = useRef(state.events.cameraFlip.updatedAt);
   latestCueAtRef.current = state.events.cameraFlip.updatedAt;
-
-  const latestLiveTypingRef = useRef(state.facebool.liveTyping);
-  latestLiveTypingRef.current = state.facebool.liveTyping;
 
   useEffect(() => {
     if (!enabled || !connected) {
@@ -33,35 +27,11 @@ export function useGabPaoloPostNotifier(enabled: boolean): void {
     const timer = window.setTimeout(() => {
       knownPostIdsRef.current = new Set(Object.keys(latestPostsRef.current));
       lastDirectorCueAtRef.current = latestCueAtRef.current;
-      if (latestLiveTypingRef.current.thread === 'gab_hacked_back') {
-        lastHackedBackAtRef.current = latestLiveTypingRef.current.updatedAt;
-      }
       armedRef.current = true;
     }, 550);
 
     return () => window.clearTimeout(timer);
   }, [enabled, connected]);
-
-  useEffect(() => {
-    const lt = state.facebool.liveTyping;
-    if (lt.thread !== 'gab_hacked_back' || lt.text !== '' || lt.updatedAt <= 0) return;
-    if (!enabled || !armedRef.current) {
-      if (!armedRef.current) {
-        lastHackedBackAtRef.current = lt.updatedAt;
-      }
-      return;
-    }
-
-    if (lt.updatedAt !== lastHackedBackAtRef.current) {
-      lastHackedBackAtRef.current = lt.updatedAt;
-      fireOsNotification({
-        app: 'System',
-        title: 'CRITICAL BREACH — REVERSE INTRUSION DETECTED',
-        body: 'Unauthorized remote shell active on your workstation. Outbound trace beacon triggered — local files & GPS coordinates exposed.',
-        variant: 'canary',
-      });
-    }
-  }, [enabled, state.facebool.liveTyping]);
 
   useEffect(() => {
     const cueAt = state.events.cameraFlip.updatedAt;
