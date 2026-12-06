@@ -16,6 +16,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { FullscreenButton } from '../components/FullscreenToggle';
 import { NotificationManager } from '../components/NotificationManager';
 import { useGabPaoloPostNotifier } from '../lib/useGabPaoloPostNotifier';
 
@@ -200,13 +201,16 @@ export default function RoleHubPage({ role }: { role: RoleHubId }) {
             <span className="text-zinc-100 font-medium truncate">{meta.title}</span>
           </nav>
 
-          <Link
-            to={meta.backTo}
-            className="min-h-[34px] px-3 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-zinc-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 text-zinc-400" />
-            <span>{meta.backLabel}</span>
-          </Link>
+          <div className="flex items-center gap-2 shrink-0">
+            <FullscreenButton />
+            <Link
+              to={meta.backTo}
+              className="min-h-[34px] px-3 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-zinc-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-zinc-400" />
+              <span>{meta.backLabel}</span>
+            </Link>
+          </div>
         </div>
       </header>
 

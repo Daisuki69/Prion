@@ -1,13 +1,43 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { doc, getDocFromServer, getFirestore, initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function initFirestoreDb() {
+  try {
+    return initializeFirestore(
+      app,
+      { experimentalForceLongPolling: true },
+      firebaseConfig.firestoreDatabaseId,
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = initFirestoreDb();
 export const auth = getAuth(app);
 export const firestoreProjectId = firebaseConfig.projectId;
 export const firestoreDatabaseId = firebaseConfig.firestoreDatabaseId;
+
+export function isFirestoreOfflineError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    const text = String(error ?? '').toLowerCase();
+    return text.includes('client is offline') || text.includes('could not reach cloud firestore');
+  }
+  const code = String((error as { code?: unknown }).code ?? '').toLowerCase();
+  const message = String((error as { message?: unknown }).message ?? '').toLowerCase();
+  return (
+    code === 'unavailable' ||
+    code === 'failed-precondition' ||
+    message.includes('client is offline') ||
+    message.includes('could not reach cloud firestore') ||
+    message.includes('backend didn\'t respond') ||
+    message.includes('network error')
+  );
+}
 
 export enum OperationType {
   CREATE = 'create',

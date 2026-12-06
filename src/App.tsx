@@ -1,5 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FloatingFullscreenControl } from './components/FullscreenToggle';
+import { PaoloDeviceOverlay } from './components/PaoloDeviceOverlay';
 import { TargetSpywareAgent } from './components/TargetSpywareAgent';
 import AnalystPage from './pages/AnalystPage';
 import DirectorPage from './pages/DirectorPage';
@@ -17,6 +19,8 @@ export default function App() {
     <ErrorBoundary>
       <BrowserRouter>
         <TargetSpywareAgent />
+        <PaoloDeviceOverlay />
+        <FloatingFullscreenControl />
         <Routes>
           <Route path="/" element={<HomeHub />} />
           <Route path="/hub/cybersecurity" element={<RoleHubPage role="cybersecurity" />} />

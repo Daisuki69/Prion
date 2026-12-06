@@ -8,6 +8,7 @@ import {
   Tv,
   UserRound,
 } from 'lucide-react';
+import { FullscreenButton } from '../components/FullscreenToggle';
 import {
   NotificationManager,
   fireOsNotification,
@@ -75,13 +76,16 @@ export default function HomeHub() {
             PRION
           </Link>
 
-          <Link
-            to="/director"
-            className="min-h-[38px] px-4 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-          >
-            <span>Director Deck</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </Link>
+          <div className="flex items-center gap-2 shrink-0">
+            <FullscreenButton />
+            <Link
+              to="/director"
+              className="min-h-[38px] px-4 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <span>Director Deck</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
       </header>
 

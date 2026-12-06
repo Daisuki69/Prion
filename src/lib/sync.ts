@@ -13,7 +13,7 @@ import {
   writeBatch,
   type Unsubscribe as FirestoreUnsubscribe,
 } from 'firebase/firestore';
-import { OperationType, db, handleFirestoreError } from './firebase';
+import { OperationType, db, handleFirestoreError, isFirestoreOfflineError } from './firebase';
 import type {
   CameraFlipEvent,
   FaceboolComment,
@@ -278,11 +278,21 @@ class SyncEngine {
   private channel: BroadcastChannel | null = null;
   private fsUnsubs: FirestoreUnsubscribe[] = [];
   private readyPromise: Promise<void> = Promise.resolve();
+  private sessionEnsured = false;
 
   constructor() {
     this.state = this.loadLocalState();
     this.setupLocalTransport();
     this.connectFirestore();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        if (this.mode === 'firestore' && !this.sessionEnsured) {
+          this.readyPromise = this.ensureLiveSession().then(() => undefined);
+        } else if (this.mode === 'local') {
+          this.connectFirestore();
+        }
+      });
+    }
   }
 
   private loadLocalState(): PrionDatabaseState {
@@ -358,14 +368,15 @@ class SyncEngine {
     this.emitStatus();
   }
 
-  private async ensureLiveSession(): Promise<void> {
+  private async ensureLiveSession(): Promise<boolean> {
     const sessionPath = `sessions/${SESSION_ID}`;
     try {
       const sessionRef = doc(db, 'sessions', SESSION_ID);
       const snap = await getDoc(sessionRef);
       if (!snap.exists()) {
         await setDoc(sessionRef, buildInitialSessionDoc());
-        return;
+        this.sessionEnsured = true;
+        return true;
       }
       const d = snap.data();
       const missingSim =
@@ -418,7 +429,12 @@ class SyncEngine {
         }
       }
       await this.cleanupAccidentalNotifPosts();
+      this.sessionEnsured = true;
+      return true;
     } catch (err) {
+      if (isFirestoreOfflineError(err)) {
+        return false;
+      }
       handleFirestoreError(err, OperationType.WRITE, sessionPath);
     }
   }
@@ -437,6 +453,7 @@ class SyncEngine {
         await batch.commit();
       }
     } catch (err) {
+      if (isFirestoreOfflineError(err)) return;
       handleFirestoreError(err, OperationType.DELETE, postsPath);
     }
   }
@@ -446,6 +463,7 @@ class SyncEngine {
     this.mode = 'firestore';
     this.connected = false;
     this.error = null;
+    this.sessionEnsured = false;
     this.emitStatus();
 
     const sessionPath = `sessions/${SESSION_ID}`;
@@ -456,11 +474,17 @@ class SyncEngine {
     const candidatesPath = `sessions/${SESSION_ID}/candidates`;
 
     this.readyPromise = this.ensureLiveSession()
-      .then(() => {
-        const unsubSession = onSnapshot(
-          doc(db, 'sessions', SESSION_ID),
-          (snap) => {
-            if (!snap.exists()) return;
+      .then(() => undefined)
+      .catch((err) => {
+        if (!isFirestoreOfflineError(err)) {
+          this.fallbackToLocal('Cloud sync unavailable — using local broadcast mode');
+        }
+      });
+
+    const unsubSession = onSnapshot(
+      doc(db, 'sessions', SESSION_ID),
+      (snap) => {
+        if (!snap.exists()) return;
             const d = snap.data();
             this.state = {
               ...this.state,
@@ -542,7 +566,12 @@ class SyncEngine {
             this.emitState();
           },
           (err) => {
-            this.fallbackToLocal(err.message);
+            if (isFirestoreOfflineError(err)) {
+              this.connected = false;
+              this.emitStatus();
+              return;
+            }
+            this.fallbackToLocal('Cloud sync unavailable — using local broadcast mode');
             handleFirestoreError(err, OperationType.GET, sessionPath);
           },
         );
@@ -580,6 +609,11 @@ class SyncEngine {
             this.emitState();
           },
           (err) => {
+            if (isFirestoreOfflineError(err)) {
+              this.connected = false;
+              this.emitStatus();
+              return;
+            }
             handleFirestoreError(err, OperationType.LIST, postsPath);
           },
         );
@@ -609,6 +643,11 @@ class SyncEngine {
             this.emitState();
           },
           (err) => {
+            if (isFirestoreOfflineError(err)) {
+              this.connected = false;
+              this.emitStatus();
+              return;
+            }
             handleFirestoreError(err, OperationType.LIST, postCommentsPath);
           },
         );
@@ -644,6 +683,11 @@ class SyncEngine {
             this.emitState();
           },
           (err) => {
+            if (isFirestoreOfflineError(err)) {
+              this.connected = false;
+              this.emitStatus();
+              return;
+            }
             handleFirestoreError(err, OperationType.LIST, messagesPath);
           },
         );
@@ -669,6 +713,11 @@ class SyncEngine {
             this.emitState();
           },
           (err) => {
+            if (isFirestoreOfflineError(err)) {
+              this.connected = false;
+              this.emitStatus();
+              return;
+            }
             handleFirestoreError(err, OperationType.LIST, credsPath);
           },
         );
@@ -708,15 +757,16 @@ class SyncEngine {
             this.emitState();
           },
           (err) => {
+            if (isFirestoreOfflineError(err)) {
+              this.connected = false;
+              this.emitStatus();
+              return;
+            }
             handleFirestoreError(err, OperationType.LIST, candidatesPath);
           },
         );
 
         this.fsUnsubs = [unsubSession, unsubPosts, unsubPostComments, unsubMessages, unsubCreds, unsubCandidates];
-      })
-      .catch((err) => {
-        this.fallbackToLocal(err instanceof Error ? err.message : 'Offline — using Local Broadcast Mode');
-      });
   }
 
   public getState(): PrionDatabaseState {
@@ -852,10 +902,14 @@ class SyncEngine {
 
       if (path === '/events/cameraFlip') {
         const v = value as CameraFlipEvent;
+        const safeUpdatedAt =
+          typeof v.updatedAt === 'number' && Number.isFinite(v.updatedAt)
+            ? Math.max(0, Math.floor(v.updatedAt))
+            : 0;
         await this.updateFirestoreSession({
           cameraFlipPlaying: Boolean(v.playing),
           cameraFlipMode: v.mode === 'webrtc' ? 'webrtc' : 'video',
-          cameraFlipUpdatedAt: Number(v.updatedAt || Date.now()),
+          cameraFlipUpdatedAt: safeUpdatedAt,
         });
         return;
       }
@@ -1394,10 +1448,37 @@ export const syncActions = {
     });
   },
   sendPaoloPostedNotif() {
+    const current = syncEngine.getState().events.cameraFlip;
+    const now = Date.now();
+    let evenTs = now % 2 === 0 ? now : now + 1;
+    if (evenTs <= current.updatedAt) {
+      evenTs = current.updatedAt % 2 === 0 ? current.updatedAt + 2 : current.updatedAt + 1;
+    }
     return syncEngine.setPath('/events/cameraFlip', {
-      playing: false,
+      playing: current.playing,
+      mode: current.mode,
+      updatedAt: evenTs,
+    });
+  },
+  setPaoloLockscreen(locked: boolean) {
+    const current = syncEngine.getState().events.cameraFlip;
+    return syncEngine.setPath('/events/cameraFlip', {
+      playing: locked,
       mode: 'video',
-      updatedAt: Date.now(),
+      updatedAt: current.updatedAt,
+    });
+  },
+  triggerPaoloUsbPlugged() {
+    const current = syncEngine.getState().events.cameraFlip;
+    const now = Date.now();
+    let oddTs = now % 2 === 1 ? now : now + 1;
+    if (oddTs <= current.updatedAt) {
+      oddTs = current.updatedAt % 2 === 1 ? current.updatedAt + 2 : current.updatedAt + 1;
+    }
+    return syncEngine.setPath('/events/cameraFlip', {
+      playing: true,
+      mode: 'webrtc',
+      updatedAt: oddTs,
     });
   },
   requestSpywareFeed(facing: SpywareCamEvent['facing']) {

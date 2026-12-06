@@ -6,15 +6,19 @@ import {
   Download,
   Mail,
   MessageSquare,
+  MonitorOff,
+  Power,
   Radio,
   RotateCcw,
   ShieldAlert,
   Siren,
   Trash2,
+  Usb,
   Volume2,
   Wallet,
   Zap,
 } from 'lucide-react';
+import { FullscreenButton } from '../components/FullscreenToggle';
 import { type ChimeVariant, downloadChimeWav, playNotificationChime } from '../lib/audio';
 import { getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState, useSyncStatus } from '../lib/sync';
 
@@ -98,6 +102,21 @@ export default function DirectorPage() {
   const handlePaoloPostedNotif = () =>
     fire('Send Paolo Posted Notif (Gab)', async () => {
       await syncActions.sendPaoloPostedNotif();
+    });
+
+  const paoloScreenLocked = state.events.cameraFlip.playing;
+
+  const handleTogglePaoloLockscreen = () =>
+    fire(
+      paoloScreenLocked ? 'Wake Paolo Screen (Exit Blackscreen)' : 'Simulate Paolo Lockscreen (Blackscreen)',
+      async () => {
+        await syncActions.setPaoloLockscreen(!paoloScreenLocked);
+      },
+    );
+
+  const handleTriggerPaoloUsb = () =>
+    fire('Paolo USB Plugged (Extract → Blackscreen)', async () => {
+      await syncActions.triggerPaoloUsbPlugged();
     });
 
   const handleGoobleAlert = () =>
@@ -202,6 +221,7 @@ export default function DirectorPage() {
               <span className="tabular-nums">Creds: {harvestedCount}</span>
             </div>
           </div>
+          <FullscreenButton />
         </div>
       </header>
 
@@ -276,6 +296,54 @@ export default function DirectorPage() {
             >
               <RotateCcw className="w-4 h-4 text-sky-400" />
               <span>Use Real Clock</span>
+            </button>
+          </div>
+        </section>
+
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-display font-bold text-slate-300 tracking-wide">
+              PAOLO SCREEN (ANY ROUTE)
+            </h2>
+            <span
+              className={`font-mono text-[11px] font-bold ${
+                paoloScreenLocked ? 'text-amber-300' : 'text-emerald-400'
+              }`}
+            >
+              {paoloScreenLocked
+                ? state.events.cameraFlip.mode === 'webrtc'
+                  ? 'USB DUMP → BLACKSCREEN'
+                  : 'LOCKSCREEN (BLACKSCREEN)'
+                : 'DISPLAY ACTIVE'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handleTogglePaoloLockscreen}
+              className={`min-h-[60px] px-4 py-3.5 rounded-2xl active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold ${
+                paoloScreenLocked
+                  ? 'bg-amber-600 hover:bg-amber-500 ring-2 ring-amber-300'
+                  : 'bg-slate-800 hover:bg-slate-700 border border-slate-700'
+              }`}
+            >
+              {paoloScreenLocked ? (
+                <Power className="w-5 h-5 shrink-0" />
+              ) : (
+                <MonitorOff className="w-5 h-5 shrink-0 text-slate-300" />
+              )}
+              <span className="text-sm leading-tight">
+                {paoloScreenLocked ? 'Wake Paolo Screen (Blackscreen ON)' : 'Simulate Lockscreen (Blackscreen)'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleTriggerPaoloUsb}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-emerald-700 hover:bg-emerald-600 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
+            >
+              <Usb className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">USB Plugged (Dump → Blackscreen)</span>
             </button>
           </div>
         </section>

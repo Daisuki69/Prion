@@ -44,6 +44,7 @@ export function useGabPaoloPostNotifier(enabled: boolean): void {
 
     if (cueAt > 0 && cueAt !== lastDirectorCueAtRef.current) {
       lastDirectorCueAtRef.current = cueAt;
+      if (cueAt % 2 !== 0) return;
       const existingPaoloPosts = Object.values(latestPostsRef.current)
         .filter((p) => p.handle === 'paolo.santos.it' || p.author.toLowerCase().includes('paolo'))
         .sort((a, b) => b.createdAt - a.createdAt);
