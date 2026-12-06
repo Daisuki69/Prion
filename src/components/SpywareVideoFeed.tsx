@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Film,
+  Loader2,
   Pause,
   Play,
   Radio,
   RefreshCw,
   SwitchCamera,
   Upload,
+  Video,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import {
+  PRESET_SPYWARE_VIDEO_URL,
+  resolveSpywareVideoUrl,
+  setCustomSpywareVideoUrl,
+} from '../lib/spywareMedia';
 import { syncActions, useSyncState } from '../lib/sync';
 import {
   WebRTCDuplexViewer,
@@ -23,6 +31,8 @@ interface SpywareVideoFeedProps {
   showArchiveControls?: boolean;
 }
 
+type DetectingStage = 'idle' | 'scanning' | 'decrypting';
+
 const BAR_COUNT = 28;
 const IDLE_BARS = Array.from({ length: BAR_COUNT }, () => 8);
 
@@ -31,13 +41,17 @@ export function SpywareVideoFeed({
   compact = false,
   showArchiveControls = true,
 }: SpywareVideoFeedProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const syncState = useSyncState();
   const remoteFacing = syncState.events.spywareCam.facing;
   const targetOnlineAt = syncState.events.spywareCam.targetOnlineAt;
   const currentSignalSessionId = syncState.webrtc.signal.sessionId;
+  const liveTyping = syncState.facebool.liveTyping;
 
   const [sourceMode, setSourceMode] = useState<'webrtc' | 'video'>('webrtc');
   const [videoUrl, setVideoUrl] = useState<string>('');
+  const [detectingStage, setDetectingStage] = useState<DetectingStage>('idle');
+  const [detectProgress, setDetectProgress] = useState(0);
   const [urlInputOpen, setUrlInputOpen] = useState(false);
   const [urlDraft, setUrlDraft] = useState('');
   const [webrtcStatus, setWebrtcStatus] = useState<string>('Awaiting offer');
@@ -59,11 +73,123 @@ export function SpywareVideoFeed({
   const localFacingRef = useRef<'user' | 'environment' | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioTimerRef = useRef<number | null>(null);
+  const clipMeterTimerRef = useRef<number | null>(null);
+  const detectTimersRef = useRef<number[]>([]);
+  const detectIntervalRef = useRef<number | null>(null);
   const lastObservedTargetOnlineRef = useRef<number>(targetOnlineAt);
   const ignoreSessionIdRef = useRef<string>('');
   const remoteFacingRef = useRef<'user' | 'environment'>(remoteFacing);
+  const lastHandledPresetCueRef = useRef<number>(
+    liveTyping.thread === 'gab_preset_video' ? liveTyping.updatedAt : 0,
+  );
+  const lastHandledAutoplayParamRef = useRef<string>('');
+  const hydratedRef = useRef<boolean>(false);
 
   remoteFacingRef.current = remoteFacing;
+
+  const clearDetectTimers = useCallback(() => {
+    detectTimersRef.current.forEach((id) => window.clearTimeout(id));
+    detectTimersRef.current = [];
+    if (detectIntervalRef.current !== null) {
+      window.clearInterval(detectIntervalRef.current);
+      detectIntervalRef.current = null;
+    }
+  }, []);
+
+  const stopClipMeter = useCallback(() => {
+    if (clipMeterTimerRef.current !== null) {
+      window.clearInterval(clipMeterTimerRef.current);
+      clipMeterTimerRef.current = null;
+    }
+  }, []);
+
+  const playVideoElement = useCallback(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.currentTime = 0;
+    el.muted = false;
+    setMuted(false);
+    el.play()
+      .then(() => {
+        setIsPlaying(true);
+      })
+      .catch(() => {
+        if (!videoRef.current) return;
+        videoRef.current.muted = true;
+        setMuted(true);
+        videoRef.current
+          .play()
+          .then(() => setIsPlaying(true))
+          .catch(() => {});
+      });
+  }, []);
+
+  const startDetectingVideo = useCallback(
+    (preferPreset: boolean) => {
+      clearDetectTimers();
+      setSourceMode('video');
+      setVideoUrl('');
+      setIsPlaying(false);
+      setDetectingStage('scanning');
+      setDetectProgress(6);
+
+      const startedAt = Date.now();
+      const totalDuration = 2600;
+      detectIntervalRef.current = window.setInterval(() => {
+        const pct = Math.min(99, Math.round(((Date.now() - startedAt) / totalDuration) * 100));
+        setDetectProgress(pct);
+      }, 80);
+
+      const stageTwoTimer = window.setTimeout(() => {
+        setDetectingStage('decrypting');
+      }, 1250);
+      detectTimersRef.current.push(stageTwoTimer);
+
+      const completeTimer = window.setTimeout(() => {
+        clearDetectTimers();
+        const targetUrl = resolveSpywareVideoUrl(preferPreset);
+        setDetectProgress(100);
+        setDetectingStage('idle');
+        setVideoUrl(targetUrl);
+        window.setTimeout(() => {
+          playVideoElement();
+        }, 90);
+      }, totalDuration);
+      detectTimersRef.current.push(completeTimer);
+    },
+    [clearDetectTimers, playVideoElement],
+  );
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      hydratedRef.current = true;
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const autoplayMode = searchParams.get('autoplay');
+    const cueParam = searchParams.get('cue') || '';
+    if (!autoplayMode) return;
+    const key = `${autoplayMode}:${cueParam}`;
+    if (key === lastHandledAutoplayParamRef.current) return;
+    lastHandledAutoplayParamRef.current = key;
+    setSearchParams({}, { replace: true });
+    startDetectingVideo(autoplayMode === 'preset');
+  }, [searchParams, setSearchParams, startDetectingVideo]);
+
+  useEffect(() => {
+    if (
+      liveTyping.thread === 'gab_preset_video' &&
+      liveTyping.text === '' &&
+      liveTyping.updatedAt > 0 &&
+      liveTyping.updatedAt !== lastHandledPresetCueRef.current
+    ) {
+      lastHandledPresetCueRef.current = liveTyping.updatedAt;
+      if (!hydratedRef.current) return;
+      startDetectingVideo(true);
+    }
+  }, [liveTyping, startDetectingVideo]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(Date.now()), 5000);
@@ -145,6 +271,32 @@ export function SpywareVideoFeed({
     },
     [stopAudioMeter],
   );
+
+  useEffect(() => {
+    stopClipMeter();
+    if (sourceMode !== 'video' || !videoUrl || !isPlaying || detectingStage !== 'idle') {
+      if (sourceMode === 'video') {
+        setBars(IDLE_BARS);
+        setDbLabel(detectingStage !== 'idle' ? 'Scanning' : 'Idle');
+      }
+      return;
+    }
+
+    let phase = 0;
+    clipMeterTimerRef.current = window.setInterval(() => {
+      phase += 1;
+      const nextBars = Array.from({ length: BAR_COUNT }, (_, idx) => {
+        const wave = Math.sin(phase * 0.45 + idx * 0.55) * 0.5 + 0.5;
+        const jitter = ((phase * 17 + idx * 31) % 29) / 29;
+        return Math.max(12, Math.min(96, Math.round(18 + wave * 42 + jitter * 34)));
+      });
+      const db = -28 + ((phase * 7) % 14);
+      setBars(nextBars);
+      setDbLabel(`${db} dB`);
+    }, 130);
+
+    return stopClipMeter;
+  }, [sourceMode, videoUrl, isPlaying, detectingStage, stopClipMeter]);
 
   const stopLocalStream = useCallback(() => {
     if (localStreamRef.current) {
@@ -246,10 +398,16 @@ export function SpywareVideoFeed({
   }, [sourceMode, reconnectSeq, getLocalOutgoingStream, startAudioMeter, stopAudioMeter, stopLocalStream]);
 
   useEffect(() => {
-    return () => stopLocalStream();
-  }, [stopLocalStream]);
+    return () => {
+      clearDetectTimers();
+      stopClipMeter();
+      stopLocalStream();
+    };
+  }, [clearDetectTimers, stopClipMeter, stopLocalStream]);
 
   const handleSwitchRemoteLens = () => {
+    clearDetectTimers();
+    setDetectingStage('idle');
     const nextFacing = remoteFacing === 'user' ? 'environment' : 'user';
     remoteFacingRef.current = nextFacing;
     stopLocalStream();
@@ -260,6 +418,8 @@ export function SpywareVideoFeed({
   };
 
   const handleReconnect = () => {
+    clearDetectTimers();
+    setDetectingStage('idle');
     ignoreSessionIdRef.current = currentSignalSessionId;
     setSourceMode('webrtc');
     setWebrtcStatus('Pinging target');
@@ -268,13 +428,14 @@ export function SpywareVideoFeed({
 
   const handleFileUpload = (file: File | undefined) => {
     if (!file) return;
+    clearDetectTimers();
+    setDetectingStage('idle');
     const objectUrl = URL.createObjectURL(file);
+    setCustomSpywareVideoUrl(objectUrl);
     setVideoUrl(objectUrl);
     setSourceMode('video');
     window.setTimeout(() => {
-      if (videoRef.current) {
-        videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
-      }
+      playVideoElement();
     }, 80);
   };
 
@@ -288,8 +449,9 @@ export function SpywareVideoFeed({
     }
   };
 
+  const isClipLive = sourceMode === 'video' && Boolean(videoUrl) && detectingStage === 'idle';
   const isLiveConnected =
-    sourceMode === 'webrtc' && (hasLiveVideo || webrtcStatus.toLowerCase() === 'connected');
+    isClipLive || (sourceMode === 'webrtc' && (hasLiveVideo || webrtcStatus.toLowerCase() === 'connected'));
 
   return (
     <div className="bg-[#111318] border border-white/[0.08] rounded-xl overflow-hidden flex flex-col h-full">
@@ -297,19 +459,33 @@ export function SpywareVideoFeed({
         <div className="flex items-center gap-3 min-w-0">
           <span
             className={`inline-flex items-center gap-2 text-xs font-medium shrink-0 ${
-              isLiveConnected ? 'text-rose-400' : targetOnline ? 'text-emerald-400' : 'text-zinc-400'
+              detectingStage !== 'idle'
+                ? 'text-amber-400'
+                : isLiveConnected
+                  ? 'text-rose-400'
+                  : targetOnline
+                    ? 'text-emerald-400'
+                    : 'text-zinc-400'
             }`}
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                isLiveConnected
-                  ? 'bg-rose-500 animate-alarm'
-                  : targetOnline
-                    ? 'bg-emerald-400'
-                    : 'bg-zinc-600'
+                detectingStage !== 'idle'
+                  ? 'bg-amber-400 animate-ping'
+                  : isLiveConnected
+                    ? 'bg-rose-500 animate-alarm'
+                    : targetOnline
+                      ? 'bg-emerald-400'
+                      : 'bg-zinc-600'
               }`}
             />
-            {isLiveConnected ? 'Live' : targetOnline ? 'Online' : 'Standby'}
+            {detectingStage !== 'idle'
+              ? 'Detecting'
+              : isLiveConnected
+                ? 'Live'
+                : targetOnline
+                  ? 'Online'
+                  : 'Standby'}
           </span>
           <span className="text-zinc-700" aria-hidden="true">
             /
@@ -322,7 +498,11 @@ export function SpywareVideoFeed({
             <div className="flex items-center p-0.5 rounded-lg bg-[#090A0D] border border-white/[0.06]">
               <button
                 type="button"
-                onClick={() => setSourceMode('webrtc')}
+                onClick={() => {
+                  clearDetectTimers();
+                  setDetectingStage('idle');
+                  setSourceMode('webrtc');
+                }}
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                   sourceMode === 'webrtc'
                     ? 'bg-white/[0.1] text-white'
@@ -334,12 +514,26 @@ export function SpywareVideoFeed({
               </button>
               <button
                 type="button"
+                onClick={() => startDetectingVideo(true)}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                  sourceMode === 'video' && videoUrl === PRESET_SPYWARE_VIDEO_URL
+                    ? 'bg-white/[0.1] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Video className="w-3.5 h-3.5" />
+                Preset
+              </button>
+              <button
+                type="button"
                 onClick={() => {
+                  clearDetectTimers();
+                  setDetectingStage('idle');
                   setSourceMode('video');
                   fileInputRef.current?.click();
                 }}
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                  sourceMode === 'video'
+                  sourceMode === 'video' && videoUrl !== PRESET_SPYWARE_VIDEO_URL
                     ? 'bg-white/[0.1] text-white'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
@@ -407,9 +601,13 @@ export function SpywareVideoFeed({
             type="button"
             onClick={() => {
               if (urlDraft.trim()) {
+                clearDetectTimers();
+                setDetectingStage('idle');
+                setCustomSpywareVideoUrl(urlDraft.trim());
                 setVideoUrl(urlDraft.trim());
                 setSourceMode('video');
                 setUrlInputOpen(false);
+                window.setTimeout(() => playVideoElement(), 80);
               }
             }}
             className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white whitespace-nowrap shrink-0 transition-colors"
@@ -419,50 +617,84 @@ export function SpywareVideoFeed({
         </div>
       )}
 
-      <div className={`relative flex-1 bg-[#060709] overflow-hidden ${compact ? 'min-h-[240px]' : 'min-h-[420px]'}`}>
+      <div className={`relative flex-1 bg-black overflow-hidden ${compact ? 'min-h-[240px]' : 'min-h-[420px]'}`}>
         <video
           ref={videoRef}
-          src={sourceMode === 'video' ? videoUrl || undefined : undefined}
+          src={sourceMode === 'video' && detectingStage === 'idle' ? videoUrl || undefined : undefined}
           muted={muted}
           loop
           playsInline
           autoPlay
-          className={`w-full h-full object-cover ${sourceMode === 'webrtc' ? '-scale-x-100' : ''}`}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          className={`w-full h-full ${
+            sourceMode === 'webrtc' ? 'object-cover -scale-x-100' : 'object-contain bg-black'
+          }`}
         />
 
-        {((sourceMode === 'webrtc' && !isLiveConnected) || (sourceMode === 'video' && !videoUrl)) && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#090A0D]/95 text-center p-6">
-            <div className="w-12 h-12 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mb-4">
-              <Radio
-                className={`w-5 h-5 ${targetOnline ? 'text-emerald-400' : 'text-zinc-500'}`}
-              />
+        {detectingStage !== 'idle' && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#06090f]/96 text-center p-6 z-10">
+            <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/35 flex items-center justify-center mb-4">
+              <Loader2 className="w-7 h-7 text-emerald-400 animate-spin" />
             </div>
-            <p className="text-sm font-medium text-zinc-100">
-              {sourceMode === 'webrtc'
-                ? targetOnline
-                  ? `Target online · ${webrtcStatus}`
-                  : `Target offline · ${webrtcStatus}`
-                : 'No archive clip loaded'}
+            <p className="text-sm sm:text-base font-mono font-bold text-emerald-300 tracking-wide">
+              {detectingStage === 'scanning'
+                ? 'DETECTING VIDEO STREAM...'
+                : 'DECRYPTING TARGET CAMERA & AUDIO TAP...'}
             </p>
             <p className="text-xs text-zinc-400 mt-1.5 max-w-sm leading-relaxed">
-              {sourceMode === 'webrtc'
-                ? targetOnline
-                  ? 'Negotiating peer-to-peer camera and microphone tunnel with Target device.'
-                  : 'Waiting for Target device to respond.'
-                : 'Choose a local video file via Clip or paste a stream URL above.'}
+              {detectingStage === 'scanning'
+                ? 'Scanning imported USB implant relay for active handset camera feed.'
+                : 'Synchronizing front-camera H.264 feed and ambient microphone channel.'}
             </p>
-            {sourceMode === 'webrtc' && (
-              <button
-                type="button"
-                onClick={handleReconnect}
-                className="mt-4 min-h-[40px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Ping Target Implant</span>
-              </button>
-            )}
+            <div className="w-60 max-w-full mt-5 space-y-1.5">
+              <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-400 transition-all duration-100"
+                  style={{ width: `${detectProgress}%` }}
+                />
+              </div>
+              <p className="font-mono text-[11px] text-emerald-400/80 tabular-nums">
+                SIGNAL LOCK: {detectProgress}%
+              </p>
+            </div>
           </div>
         )}
+
+        {detectingStage === 'idle' &&
+          ((sourceMode === 'webrtc' && !isLiveConnected) || (sourceMode === 'video' && !videoUrl)) && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#090A0D]/95 text-center p-6">
+              <div className="w-12 h-12 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mb-4">
+                <Radio
+                  className={`w-5 h-5 ${targetOnline ? 'text-emerald-400' : 'text-zinc-500'}`}
+                />
+              </div>
+              <p className="text-sm font-medium text-zinc-100">
+                {sourceMode === 'webrtc'
+                  ? targetOnline
+                    ? `Target online · ${webrtcStatus}`
+                    : `Target offline · ${webrtcStatus}`
+                  : 'No archive clip loaded'}
+              </p>
+              <p className="text-xs text-zinc-400 mt-1.5 max-w-sm leading-relaxed">
+                {sourceMode === 'webrtc'
+                  ? targetOnline
+                    ? 'Negotiating peer-to-peer camera and microphone tunnel with Target device.'
+                    : 'Waiting for Target device to respond.'
+                  : 'Choose Preset, upload a local video file via Clip, or paste a stream URL above.'}
+              </p>
+              {sourceMode === 'webrtc' && (
+                <button
+                  type="button"
+                  onClick={handleReconnect}
+                  className="mt-4 min-h-[40px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Ping Target Implant</span>
+                </button>
+              )}
+            </div>
+          )}
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
 
@@ -470,12 +702,12 @@ export function SpywareVideoFeed({
           <span>
             {sourceMode === 'webrtc'
               ? `Remote Camera · ${remoteFacing === 'user' ? 'Front' : 'Rear'}`
-              : 'Archive Clip'}
+              : 'Remote Camera · Front (Implant Relay)'}
           </span>
         </div>
 
         <div className="absolute bottom-3 right-4 flex items-center gap-1.5">
-          {sourceMode === 'video' && videoUrl && (
+          {sourceMode === 'video' && videoUrl && detectingStage === 'idle' && (
             <button
               type="button"
               onClick={togglePlay}
@@ -487,7 +719,13 @@ export function SpywareVideoFeed({
           )}
           <button
             type="button"
-            onClick={() => setMuted((m) => !m)}
+            onClick={() => {
+              const nextMuted = !muted;
+              setMuted(nextMuted);
+              if (videoRef.current) {
+                videoRef.current.muted = nextMuted;
+              }
+            }}
             className="w-9 h-9 rounded-lg bg-black/70 backdrop-blur-sm border border-white/[0.12] text-zinc-100 hover:bg-black/90 inline-flex items-center justify-center transition-colors"
             aria-label="Toggle mute"
           >

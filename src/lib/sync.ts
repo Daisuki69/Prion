@@ -1556,6 +1556,20 @@ export const syncActions = {
       updatedAt: Date.now(),
     });
   },
+  triggerGabUsbCopyToLaptop() {
+    return syncEngine.setPath('/facebool/liveTyping', {
+      thread: 'gab_usb_copy',
+      text: '',
+      updatedAt: Date.now(),
+    });
+  },
+  triggerGabPresetVideo() {
+    return syncEngine.setPath('/facebool/liveTyping', {
+      thread: 'gab_preset_video',
+      text: '',
+      updatedAt: Date.now(),
+    });
+  },
   addHarvestedCredential(email: string, password: string, status: 'CAPTURED' | 'LOCKED' = 'CAPTURED') {
     const id = makeId('cred');
     const payload: HarvestedCredential = {

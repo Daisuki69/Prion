@@ -163,7 +163,10 @@ export function GabMessagesView() {
         ? 'Marco Reyes'
         : state.facebool.liveTyping.thread === 'staffGc'
           ? 'PRION Staff GC'
-          : state.facebool.liveTyping.thread || 'Idle';
+          : state.facebool.liveTyping.thread === 'gab_usb_copy' ||
+              state.facebool.liveTyping.thread === 'gab_preset_video'
+            ? 'Idle'
+            : state.facebool.liveTyping.thread || 'Idle';
 
   const hasLiveTyping = Boolean(state.facebool.liveTyping.text);
 

@@ -15,12 +15,14 @@ import {
   Siren,
   Trash2,
   Usb,
+  Video,
   Volume2,
   Wallet,
   Zap,
 } from 'lucide-react';
 import { FullscreenButton } from '../components/FullscreenToggle';
 import { type ChimeVariant, downloadChimeWav, playNotificationChime } from '../lib/audio';
+import { PRESET_SPYWARE_VIDEO_URL } from '../lib/spywareMedia';
 import { getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState, useSyncStatus } from '../lib/sync';
 
 function toDateInputValue(d: Date): string {
@@ -116,8 +118,18 @@ export default function DirectorPage() {
     );
 
   const handleTriggerPaoloUsb = () =>
-    fire('Paolo USB Plugged (Extract → Blackscreen)', async () => {
+    fire('Usb Plugged Extract to Usb (Paolo → Blackscreen)', async () => {
       await syncActions.triggerPaoloUsbPlugged();
+    });
+
+  const handleTriggerGabUsbCopy = () =>
+    fire('Usb Plugged Copy to Gab Laptop (→ Live Camera Tap)', async () => {
+      await syncActions.triggerGabUsbCopyToLaptop();
+    });
+
+  const handleTriggerGabPresetVideo = () =>
+    fire('Push Preset Spyware Video to Gab Live Tap', async () => {
+      await syncActions.triggerGabPresetVideo();
     });
 
   const handleGoobleAlert = () =>
@@ -346,11 +358,58 @@ export default function DirectorPage() {
             <button
               type="button"
               onClick={handleTriggerPaoloUsb}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-sky-700 hover:bg-sky-600 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
+            >
+              <Usb className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Usb Plugged Extract to Usb</span>
+            </button>
+          </div>
+        </section>
+
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-display font-bold text-slate-300 tracking-wide">
+              GAB LAPTOP &amp; SPYWARE VIDEO
+            </h2>
+            <span className="font-mono text-[11px] text-emerald-400">AUTO-ROUTE → /gab/camera</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handleTriggerGabUsbCopy}
               className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-emerald-700 hover:bg-emerald-600 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
             >
               <Usb className="w-5 h-5 shrink-0" />
-              <span className="text-sm leading-tight">USB Plugged (Dump → Blackscreen)</span>
+              <span className="text-sm leading-tight">Usb Plugged Copy to Gab Laptop</span>
             </button>
+
+            <button
+              type="button"
+              onClick={handleTriggerGabPresetVideo}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-violet-700 hover:bg-violet-600 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
+            >
+              <Video className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Play Preset Target Video (Skip Upload)</span>
+            </button>
+          </div>
+
+          <div className="rounded-2xl bg-[#0d1420] border border-slate-800 p-3 flex items-center gap-3.5">
+            <video
+              src={PRESET_SPYWARE_VIDEO_URL}
+              muted
+              playsInline
+              preload="metadata"
+              className="w-16 h-20 rounded-lg object-cover bg-black border border-slate-700 shrink-0"
+            />
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-xs font-bold text-white truncate">
+                Preset Target Front-Camera Clip (Built-In)
+              </p>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Click <span className="text-emerald-300 font-semibold">Usb Plugged Copy to Gab Laptop</span> to play the USB transfer on Gab&apos;s laptop and auto-open Live Camera &amp; Audio Tap with the video, or click <span className="text-violet-300 font-semibold">Play Preset Target Video</span> directly.
+              </p>
+            </div>
           </div>
         </section>
 
