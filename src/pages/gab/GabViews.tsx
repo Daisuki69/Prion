@@ -161,7 +161,9 @@ export function GabMessagesView() {
       ? 'Mama & Papa'
       : state.facebool.liveTyping.thread === 'coworker1'
         ? 'Marco Reyes'
-        : state.facebool.liveTyping.thread || 'Idle';
+        : state.facebool.liveTyping.thread === 'staffGc'
+          ? 'PRION Staff GC'
+          : state.facebool.liveTyping.thread || 'Idle';
 
   const hasLiveTyping = Boolean(state.facebool.liveTyping.text);
 

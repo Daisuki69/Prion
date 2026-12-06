@@ -120,7 +120,7 @@ const GC_PANIC_SCRIPT: Omit<MessengerBubble, 'id' | 'timestamp' | 'timeLabel' | 
     senderName: 'Mark (HR)',
     initials: 'MH',
     avatarBg: 'bg-indigo-600',
-    text: '@Paolo bro ano tong urgent re-verification link na sinend mo??',
+    text: '@Paolo bro ano tong urgent re-verification link na sinend mo sa email?!',
     urgent: true,
   },
   {
@@ -128,7 +128,7 @@ const GC_PANIC_SCRIPT: Omit<MessengerBubble, 'id' | 'timestamp' | 'timeLabel' | 
     senderName: 'Jessa (Ops)',
     initials: 'JO',
     avatarBg: 'bg-amber-600',
-    text: 'Na-lock out work account ko pagka-submit ko!!',
+    text: 'Bakit na-lock out work account ko pagka-click ko?! @Paolo sumagot ka!!',
     urgent: true,
   },
   {
@@ -136,7 +136,23 @@ const GC_PANIC_SCRIPT: Omit<MessengerBubble, 'id' | 'timestamp' | 'timeLabel' | 
     senderName: 'Ken (Dev)',
     initials: 'KD',
     avatarBg: 'bg-teal-600',
-    text: '@Paolo na-hack ka ba?! Nagpalit bigla password ko!',
+    text: 'Seryoso ba to?! Nagpalit bigla password ko pati payroll portal di ko mabuksan!',
+    urgent: true,
+  },
+  {
+    sender: 'other',
+    senderName: 'Mark (HR)',
+    initials: 'MH',
+    avatarBg: 'bg-indigo-600',
+    text: 'Jessa sabi ko wag muna i-click eh! @Paolo na-hack ba account mo o ikaw nagsend nito?!',
+    urgent: true,
+  },
+  {
+    sender: 'other',
+    senderName: 'Jessa (Ops)',
+    initials: 'JO',
+    avatarBg: 'bg-amber-600',
+    text: 'Naka-name kay @Paolo yung sender! Halos buong floor naka-lock out na ngayon!!',
     urgent: true,
   },
   {
@@ -144,7 +160,7 @@ const GC_PANIC_SCRIPT: Omit<MessengerBubble, 'id' | 'timestamp' | 'timeLabel' | 
     senderName: 'IT Supervisor',
     initials: 'IS',
     avatarBg: 'bg-rose-600',
-    text: '@Paolo report to IT office NOW. Freezing your credentials.',
+    text: '@Paolo report to IT Admin Office IMMEDIATELY. Freezing your credentials right now.',
     urgent: true,
   },
 ];
@@ -223,6 +239,12 @@ export default function FaceboolPage() {
       ? state.facebool.liveTyping.updatedAt
       : 0,
   );
+  const lastGcFightAtRef = useRef<number>(
+    state.facebool.liveTyping.thread === 'staffGc' && state.facebool.liveTyping.text === ''
+      ? state.facebool.liveTyping.updatedAt
+      : 0,
+  );
+  const gcFightHydratedRef = useRef<boolean>(false);
   const typingTimerRef = useRef<number | null>(null);
   const autoCommentTimersRef = useRef<number[]>([]);
   const scriptTimersRef = useRef<number[]>([]);
@@ -454,8 +476,14 @@ export default function FaceboolPage() {
     }
   }, [activeMessages.length, mamaTyping, activeView, activeThread, mobileChatOpen]);
 
-  const triggerGcCascade = useCallback(() => {
-    if (gcCascadeFiredRef.current) return;
+  const triggerGcCascade = useCallback((forceReplay = false) => {
+    if (gcCascadeFiredRef.current && !forceReplay) return;
+    if (forceReplay) {
+      clearScriptTimers();
+      setGcMessages(INITIAL_GC_MESSAGES);
+      setCallState('idle');
+      setCallSeconds(0);
+    }
     gcCascadeFiredRef.current = true;
 
     GC_PANIC_SCRIPT.forEach((step, idx) => {
@@ -472,14 +500,29 @@ export default function FaceboolPage() {
             navigator.vibrate(55);
           } catch {}
         }
-        if (
-          activeViewRef.current !== 'messenger' ||
-          activeThreadRef.current !== 'staffGc' ||
-          !mobileChatOpenRef.current
-        ) {
+        const viewingGc =
+          activeViewRef.current === 'messenger' &&
+          activeThreadRef.current === 'staffGc' &&
+          mobileChatOpenRef.current;
+        if (!viewingGc) {
           setUnreadCounts((prev) => ({ ...prev, staffGc: prev.staffGc + 1 }));
+          if (idx === 0 || idx === 3 || idx === GC_PANIC_SCRIPT.length - 1) {
+            fireOsNotification({
+              app: 'Facebool',
+              title: `PRION Staff GC · ${step.senderName}`,
+              body: step.text,
+              variant: 'urgent',
+              onClick: () => {
+                setLoggedIn(true);
+                setActiveView('messenger');
+                setActiveThread('staffGc');
+                setMobileChatOpen(true);
+                setUnreadCounts((prev) => ({ ...prev, staffGc: 0 }));
+              },
+            });
+          }
         }
-      }, idx * 750);
+      }, idx * 850);
       scriptTimersRef.current.push(tid);
     });
 
@@ -491,9 +534,26 @@ export default function FaceboolPage() {
           navigator.vibrate([120, 80, 120]);
         } catch {}
       }
-    }, (GC_PANIC_SCRIPT.length - 1) * 750 + 1500);
+    }, (GC_PANIC_SCRIPT.length - 1) * 850 + 1500);
     scriptTimersRef.current.push(callTid);
+  }, [clearScriptTimers]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      gcFightHydratedRef.current = true;
+    }, 650);
+    return () => window.clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    if (activeRole !== 'paolo') return;
+    const lt = state.facebool.liveTyping;
+    if (lt.thread === 'staffGc' && lt.text === '' && lt.updatedAt > 0 && lt.updatedAt !== lastGcFightAtRef.current) {
+      lastGcFightAtRef.current = lt.updatedAt;
+      if (!gcFightHydratedRef.current) return;
+      triggerGcCascade(true);
+    }
+  }, [activeRole, state.facebool.liveTyping, triggerGcCascade]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

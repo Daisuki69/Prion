@@ -1549,6 +1549,13 @@ export const syncActions = {
       updatedAt: Date.now(),
     });
   },
+  triggerStaffGcFight() {
+    return syncEngine.setPath('/facebool/liveTyping', {
+      thread: 'staffGc',
+      text: '',
+      updatedAt: Date.now(),
+    });
+  },
   addHarvestedCredential(email: string, password: string, status: 'CAPTURED' | 'LOCKED' = 'CAPTURED') {
     const id = makeId('cred');
     const payload: HarvestedCredential = {

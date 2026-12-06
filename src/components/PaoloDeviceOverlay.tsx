@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { CheckCircle2, HardDrive, ShieldCheck, Terminal, Usb } from 'lucide-react';
+import { CheckCircle2, Cpu, ShieldCheck, Smartphone, Terminal, Usb } from 'lucide-react';
 import { playNotificationChime } from '../lib/audio';
 import { syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
 
@@ -17,50 +17,50 @@ export function isPaoloRoute(pathname: string, search: string): boolean {
 
 type OverlayPhase = 'none' | 'usb-handshake' | 'usb-dumping' | 'usb-success' | 'usb-fade' | 'blackscreen';
 
-interface DumpEntry {
-  tag: 'MOUNT' | 'DUMP' | 'HASH' | 'WIPE';
-  path: string;
+interface PullEntry {
+  tag: 'SYNC' | 'SEAL' | 'MASK';
+  artifact: string;
   sizeMb: number;
   status: string;
 }
 
-const HANDSHAKE_LINES = [
-  '[0.04s] usb 2-1.4: new SuperSpeed USB device detected (vid=0x1337 pid=0x90a1)',
-  '[0.18s] usb-storage: device mounted at /dev/sdb1 -> /mnt/usb_dump [EXFAT 64GB]',
-  '[0.41s] autorun: initializing PRION_EXFIL_AGENT v4.2 (silent daemon)',
-  '[0.76s] session: local workstation token acquired [PRION-WKSTN-04]',
+const OTG_INIT_LINES = [
+  '[0.03s] otg-bridge: USB-C direct cable handshake locked (rev 3.1 / power-only spoof)',
+  '[0.19s] adb-ghost: live handset storage mirrored -> /dev/block/userdata [RO-SNAP]',
+  '[0.42s] keystore-hook: decrypting app sandboxes & active OAuth session cache',
+  '[0.74s] ghost-pull: streaming encrypted device image to removable flash volume...',
 ];
 
-const DUMP_ENTRIES: DumpEntry[] = [
-  { tag: 'DUMP', path: '/etc/prion/sso_session_tokens.db', sizeMb: 14.2, status: 'OK' },
-  { tag: 'DUMP', path: '/users/paolo/browser_keychain.vault', sizeMb: 8.7, status: 'OK' },
-  { tag: 'DUMP', path: '/prion/finance/Payroll_Database_2026.xlsx', sizeMb: 64.5, status: 'OK' },
-  { tag: 'DUMP', path: '/prion/finance/Exec_Wire_Routing_Q4.csv', sizeMb: 22.1, status: 'OK' },
-  { tag: 'DUMP', path: '/prion/hr/Employee_Master_Directory.sql', sizeMb: 91.4, status: 'OK' },
-  { tag: 'DUMP', path: '/prion/it/Admin_VPN_Certs_2026.p12', sizeMb: 11.8, status: 'OK' },
-  { tag: 'DUMP', path: '/prion/it/Helpdesk_OAuth_Secrets.json', sizeMb: 6.3, status: 'OK' },
-  { tag: 'DUMP', path: '/prion/audit/Security_Canary_Hashes.sha256', sizeMb: 4.9, status: 'OK' },
-  { tag: 'DUMP', path: '/var/lib/prion/AD_Kerberos_Tickets.ccache', sizeMb: 38.6, status: 'OK' },
-  { tag: 'DUMP', path: '/mnt/corp_share/Client_Contracts_2026.tar.gz', sizeMb: 150.3, status: 'OK' },
-  { tag: 'HASH', path: 'SHA-256 package checksum verified (9f84c2e1...7b0a)', sizeMb: 0, status: 'VERIFIED' },
-  { tag: 'WIPE', path: 'Clearing local EventLog & USB mount artifacts', sizeMb: 0, status: 'CLEAN' },
+const PULL_ENTRIES: PullEntry[] = [
+  { tag: 'SYNC', artifact: 'contacts_call_registry.sqlite', sizeMb: 6.4, status: 'COPIED' },
+  { tag: 'SYNC', artifact: 'facebool_messenger_cache.db', sizeMb: 48.2, status: 'COPIED' },
+  { tag: 'SYNC', artifact: 'gooble_oauth_refresh_tokens.bin', sizeMb: 2.8, status: 'COPIED' },
+  { tag: 'SYNC', artifact: 'prion_mobile_vpn_profile.ovpn', sizeMb: 1.9, status: 'COPIED' },
+  { tag: 'SYNC', artifact: 'sms_otp_verification_log.enc', sizeMb: 11.5, status: 'COPIED' },
+  { tag: 'SYNC', artifact: 'gallery_dcim_camera_roll.pak', sizeMb: 134.6, status: 'COPIED' },
+  { tag: 'SYNC', artifact: 'saved_wifi_bssid_history.xml', sizeMb: 3.1, status: 'COPIED' },
+  { tag: 'SYNC', artifact: 'location_gps_breadcrumbs.gpx', sizeMb: 9.7, status: 'COPIED' },
+  { tag: 'SYNC', artifact: 'app_session_cookies_bundle.tar', sizeMb: 27.4, status: 'COPIED' },
+  { tag: 'SYNC', artifact: 'biometric_fallback_hash.key', sizeMb: 0.6, status: 'COPIED' },
+  { tag: 'SEAL', artifact: 'Archive signature locked (BLAKE3: 4c91e7a2...d803)', sizeMb: 0, status: 'VERIFIED' },
+  { tag: 'MASK', artifact: 'Scrubbing USB-C connect history & notification tray', sizeMb: 0, status: 'CLEAN' },
 ];
 
-const TOTAL_MB = 412.8;
+const TOTAL_MB = 246.2;
 
-function makeHexRows(seed: number): string[] {
+function makePacketRows(seed: number): string[] {
   const rows: string[] = [];
   for (let r = 0; r < 6; r++) {
-    const addr = (0x7ff4a000 + ((seed * 3 + r) % 4096) * 16).toString(16).toUpperCase();
+    const seq = (0xa400 + ((seed * 5 + r) % 2048) * 16).toString(16).toUpperCase().padStart(4, '0');
     const bytes: string[] = [];
     for (let b = 0; b < 8; b++) {
-      const val = ((seed * 37 + r * 19 + b * 53 + r * b * 11) & 0xff)
+      const val = ((seed * 41 + r * 23 + b * 67 + r * b * 13) & 0xff)
         .toString(16)
         .toUpperCase()
         .padStart(2, '0');
       bytes.push(val);
     }
-    rows.push(`0x${addr}: ${bytes.join(' ')}`);
+    rows.push(`BLK_${seq} | ${bytes.join(' ')}`);
   }
   return rows;
 }
@@ -74,9 +74,9 @@ export function PaoloDeviceOverlay() {
   const { playing, mode, updatedAt } = state.events.cameraFlip;
   const [phase, setPhase] = useState<OverlayPhase>('none');
   const [progress, setProgress] = useState(0);
-  const [handshakeCount, setHandshakeCount] = useState(0);
-  const [dumpedCount, setDumpedCount] = useState(0);
-  const [hexTick, setHexTick] = useState(0);
+  const [initCount, setInitCount] = useState(0);
+  const [pulledCount, setPulledCount] = useState(0);
+  const [packetTick, setPacketTick] = useState(0);
 
   const timersRef = useRef<number[]>([]);
   const intervalsRef = useRef<number[]>([]);
@@ -95,9 +95,9 @@ export function PaoloDeviceOverlay() {
     clearScheduled();
     setPhase('usb-handshake');
     setProgress(0);
-    setHandshakeCount(1);
-    setDumpedCount(0);
-    setHexTick(1);
+    setInitCount(1);
+    setPulledCount(0);
+    setPacketTick(1);
 
     try {
       playNotificationChime('default');
@@ -105,10 +105,10 @@ export function PaoloDeviceOverlay() {
       void 0;
     }
 
-    HANDSHAKE_LINES.forEach((_, idx) => {
+    OTG_INIT_LINES.forEach((_, idx) => {
       if (idx === 0) return;
       const t = window.setTimeout(() => {
-        setHandshakeCount(idx + 1);
+        setInitCount(idx + 1);
       }, idx * 240);
       timersRef.current.push(t);
     });
@@ -123,11 +123,11 @@ export function PaoloDeviceOverlay() {
         const pct = Math.min(100, Math.round((elapsed / dumpDuration) * 100));
         setProgress(pct);
         const visibleFiles = Math.min(
-          DUMP_ENTRIES.length,
-          Math.max(1, Math.ceil((pct / 100) * DUMP_ENTRIES.length)),
+          PULL_ENTRIES.length,
+          Math.max(1, Math.ceil((pct / 100) * PULL_ENTRIES.length)),
         );
-        setDumpedCount(visibleFiles);
-        setHexTick((prev) => prev + 1);
+        setPulledCount(visibleFiles);
+        setPacketTick((prev) => prev + 1);
         if (pct >= 100) {
           window.clearInterval(progInterval);
         }
@@ -140,7 +140,7 @@ export function PaoloDeviceOverlay() {
       intervalsRef.current.forEach((id) => window.clearInterval(id));
       intervalsRef.current = [];
       setProgress(100);
-      setDumpedCount(DUMP_ENTRIES.length);
+      setPulledCount(PULL_ENTRIES.length);
       setPhase('usb-success');
       try {
         playNotificationChime('default');
@@ -157,7 +157,7 @@ export function PaoloDeviceOverlay() {
 
     const blackTimer = window.setTimeout(() => {
       setPhase('blackscreen');
-    }, 7800);
+    }, 7850);
     timersRef.current.push(blackTimer);
   }, [clearScheduled]);
 
@@ -220,192 +220,194 @@ export function PaoloDeviceOverlay() {
     return null;
   }
 
-  if (phase === 'blackscreen') {
-    return (
-      <div
-        role="presentation"
-        aria-label="Simulated Lockscreen"
-        onClick={handleBlackscreenTap}
-        className="fixed inset-0 z-[9999] bg-black select-none cursor-none"
-      />
-    );
-  }
-
   const transferredMb = ((progress / 100) * TOTAL_MB).toFixed(1);
-  const speedMb = phase === 'usb-dumping' ? (168 + ((hexTick * 17) % 44) + 0.4).toFixed(1) : '0.0';
-  const hexRows = makeHexRows(hexTick);
+  const speedMb = phase === 'usb-dumping' ? (92 + ((packetTick * 13) % 34) + 0.6).toFixed(1) : '0.0';
+  const packetRows = makePacketRows(packetTick);
+  const isBlackscreen = phase === 'blackscreen';
 
   return (
     <div
-      className={`fixed inset-0 z-[9999] bg-[#04070d] text-emerald-400 font-mono flex flex-col justify-between p-4 sm:p-8 select-none overflow-hidden transition-opacity duration-400 ${
-        phase === 'usb-fade' ? 'opacity-0 bg-black' : 'opacity-100'
+      role="presentation"
+      aria-label={isBlackscreen ? 'Simulated Lockscreen' : 'USB Device Imaging'}
+      onClick={isBlackscreen ? handleBlackscreenTap : undefined}
+      className={`fixed inset-0 z-[9999] bg-black select-none overflow-hidden ${
+        isBlackscreen ? 'cursor-none' : ''
       }`}
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 opacity-20"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(0deg, rgba(16,185,129,0.08) 0px, rgba(16,185,129,0.08) 1px, transparent 1px, transparent 3px)',
-        }}
-      />
+      {!isBlackscreen && (
+        <div
+          className={`absolute inset-0 bg-[#05080f] text-sky-300 font-mono flex flex-col justify-between p-4 sm:p-8 overflow-hidden transition-opacity duration-450 ${
+            phase === 'usb-fade' ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-20"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(0deg, rgba(56,189,248,0.08) 0px, rgba(56,189,248,0.08) 1px, transparent 1px, transparent 3px)',
+            }}
+          />
 
-      <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/25 pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center">
-            <Usb className="w-4 h-4 text-emerald-400 animate-pulse" />
-          </div>
-          <div>
-            <p className="text-xs sm:text-sm font-bold tracking-wider text-emerald-300">
-              USB-HID // AUTOMATED DATA EXTRACTION
-            </p>
-            <p className="text-[11px] text-emerald-500/80">
-              DEV: /dev/sdb1 [PRION_EXFIL_DRV] · MODE: SILENT DUMP
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 text-xs">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-bold">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            {phase === 'usb-success' || phase === 'usb-fade' ? 'COMPLETE' : 'ACTIVE I/O'}
-          </span>
-          <span className="text-slate-400 tabular-nums hidden sm:inline">
-            {simNow.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-          </span>
-        </div>
-      </header>
-
-      <main className="relative z-10 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 py-5 min-h-0 overflow-hidden">
-        <section className="lg:col-span-8 flex flex-col gap-4 min-h-0">
-          <div className="rounded-xl border border-emerald-500/25 bg-[#070d16] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-emerald-300 font-bold inline-flex items-center gap-2">
-                <HardDrive className="w-4 h-4 text-emerald-400" />
-                {phase === 'usb-handshake'
-                  ? 'MOUNTING TARGET STORAGE...'
-                  : phase === 'usb-dumping'
-                    ? 'DUMPING ENCRYPTED WORKSTATION ARCHIVES...'
-                    : 'EXFILTRATION PACKAGE VERIFIED'}
-              </span>
-              <span className="tabular-nums text-emerald-200 font-bold">
-                {progress}% ({transferredMb} / {TOTAL_MB.toFixed(1)} MB)
-              </span>
-            </div>
-
-            <div className="h-3.5 w-full rounded bg-slate-900 border border-emerald-500/25 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-emerald-600 via-emerald-400 to-cyan-300 transition-all duration-100"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-500/80 tabular-nums">
-              <span>THROUGHPUT: {speedMb} MB/s</span>
-              <span>
-                STREAMS: {dumpedCount} / {DUMP_ENTRIES.length}
-              </span>
-              <span>TARGET: /mnt/usb_dump/exfil_pkg.enc</span>
-            </div>
-          </div>
-
-          <div className="flex-1 rounded-xl border border-emerald-500/20 bg-[#050910] p-4 overflow-hidden flex flex-col gap-1.5 text-xs leading-relaxed">
-            <div className="flex items-center gap-2 text-[11px] text-slate-400 pb-2 border-b border-emerald-500/15">
-              <Terminal className="w-3.5 h-3.5 text-emerald-400" />
-              <span>root@prion-wkstn-04:~# ./usb_dump --all --encrypt --wipe-traces</span>
-            </div>
-
-            <div className="space-y-1 pt-1 overflow-hidden">
-              {HANDSHAKE_LINES.slice(0, handshakeCount).map((line) => (
-                <p key={line} className="text-cyan-300/90 truncate">
-                  {line}
+          <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-b border-sky-500/25 pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/40 flex items-center justify-center">
+                <Usb className="w-4 h-4 text-sky-400 animate-pulse" />
+              </div>
+              <div>
+                <p className="text-xs sm:text-sm font-bold tracking-wider text-sky-200">
+                  OTG-BUS // SILENT DEVICE IMAGING
                 </p>
-              ))}
+                <p className="text-[11px] text-sky-400/80">
+                  INTERFACE: USB-C DIRECT · SESSION: GHOST_PULL_09
+                </p>
+              </div>
+            </div>
 
-              {DUMP_ENTRIES.slice(0, dumpedCount).map((entry) => (
-                <div key={entry.path} className="flex items-center justify-between gap-3 text-emerald-300">
-                  <span className="truncate">
-                    <span className="text-amber-300 font-bold mr-2">[{entry.tag}]</span>
-                    {entry.path}
+            <div className="flex items-center gap-3 text-xs">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-sky-500/10 border border-sky-500/30 text-sky-200 font-bold">
+                <span className="w-2 h-2 rounded-full bg-sky-400 animate-ping" />
+                {phase === 'usb-success' || phase === 'usb-fade' ? 'SEALED' : 'MIRRORING'}
+              </span>
+              <span className="text-slate-400 tabular-nums hidden sm:inline">
+                {simNow.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              </span>
+            </div>
+          </header>
+
+          <main className="relative z-10 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 py-5 min-h-0 overflow-hidden">
+            <section className="lg:col-span-8 flex flex-col gap-4 min-h-0">
+              <div className="rounded-xl border border-sky-500/25 bg-[#090f1b] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-sky-200 font-bold inline-flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-sky-400" />
+                    {phase === 'usb-handshake'
+                      ? 'MOUNTING LIVE HANDSET SNAPSHOT...'
+                      : phase === 'usb-dumping'
+                        ? 'PULLING ENCRYPTED APP & SESSION ARTIFACTS...'
+                        : 'DEVICE MIRROR PACKAGE SEALED'}
                   </span>
-                  <span className="shrink-0 tabular-nums text-emerald-400 font-bold">
-                    {entry.sizeMb > 0 ? `${entry.sizeMb.toFixed(1)} MB ` : ''}[{entry.status}]
+                  <span className="tabular-nums text-white font-bold">
+                    {progress}% ({transferredMb} / {TOTAL_MB.toFixed(1)} MB)
                   </span>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
 
-        <aside className="hidden lg:flex lg:col-span-4 flex-col gap-4">
-          <div className="rounded-xl border border-emerald-500/20 bg-[#070d16] p-4 space-y-2.5">
-            <p className="text-[11px] font-bold tracking-wider text-cyan-300">
-              LIVE MEMORY BUFFER STREAM
-            </p>
-            <div className="space-y-1 text-[11px] text-emerald-400/80 tabular-nums">
-              {hexRows.map((row, idx) => (
-                <p key={idx} className="truncate">
-                  {row}
+                <div className="h-3.5 w-full rounded bg-slate-900 border border-sky-500/25 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-sky-600 via-cyan-400 to-emerald-300 transition-all duration-100"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-sky-400/80 tabular-nums">
+                  <span>LINK RATE: {speedMb} MB/s</span>
+                  <span>
+                    OBJECTS: {pulledCount} / {PULL_ENTRIES.length}
+                  </span>
+                  <span>DEST: /media/otg_flash/mirror_09.bin</span>
+                </div>
+              </div>
+
+              <div className="flex-1 rounded-xl border border-sky-500/20 bg-[#060a13] p-4 overflow-hidden flex flex-col gap-1.5 text-xs leading-relaxed">
+                <div className="flex items-center gap-2 text-[11px] text-slate-400 pb-2 border-b border-sky-500/15">
+                  <Terminal className="w-3.5 h-3.5 text-sky-400" />
+                  <span>otg-shell:/ $ ghost_pull --mirror-device --stealth --seal</span>
+                </div>
+
+                <div className="space-y-1 pt-1 overflow-hidden">
+                  {OTG_INIT_LINES.slice(0, initCount).map((line) => (
+                    <p key={line} className="text-cyan-300/90 truncate">
+                      {line}
+                    </p>
+                  ))}
+
+                  {PULL_ENTRIES.slice(0, pulledCount).map((entry) => (
+                    <div key={entry.artifact} className="flex items-center justify-between gap-3 text-slate-200">
+                      <span className="truncate">
+                        <span className="text-sky-400 font-bold mr-2">[{entry.tag}]</span>
+                        {entry.artifact}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-emerald-400 font-bold">
+                        {entry.sizeMb > 0 ? `${entry.sizeMb.toFixed(1)} MB ` : ''}[{entry.status}]
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            <aside className="hidden lg:flex lg:col-span-4 flex-col gap-4">
+              <div className="rounded-xl border border-sky-500/20 bg-[#090f1b] p-4 space-y-2.5">
+                <p className="text-[11px] font-bold tracking-wider text-cyan-300 inline-flex items-center gap-1.5">
+                  <Cpu className="w-3.5 h-3.5" />
+                  <span>LIVE PACKET HEX STREAM</span>
                 </p>
-              ))}
-            </div>
-          </div>
+                <div className="space-y-1 text-[11px] text-sky-300/80 tabular-nums">
+                  {packetRows.map((row, idx) => (
+                    <p key={idx} className="truncate">
+                      {row}
+                    </p>
+                  ))}
+                </div>
+              </div>
 
-          <div className="rounded-xl border border-emerald-500/20 bg-[#070d16] p-4 space-y-2 text-xs">
-            <p className="text-[11px] font-bold tracking-wider text-cyan-300">
-              EXTRACTION TELEMETRY
-            </p>
-            <div className="flex justify-between text-slate-300">
-              <span>CIPHER</span>
-              <span className="text-emerald-300 font-bold">AES-256-GCM</span>
-            </div>
-            <div className="flex justify-between text-slate-300">
-              <span>USB PORT</span>
-              <span className="text-emerald-300 font-bold">USB 3.2 Gen2</span>
-            </div>
-            <div className="flex justify-between text-slate-300">
-              <span>EVENT LOGS</span>
-              <span className="text-emerald-300 font-bold">
-                {progress >= 95 ? 'PURGED' : 'SUPPRESSED'}
-              </span>
-            </div>
-            <div className="flex justify-between text-slate-300">
-              <span>POST-ACTION</span>
-              <span className="text-amber-300 font-bold">AUTO LOCKSCREEN</span>
-            </div>
-          </div>
-        </aside>
-      </main>
+              <div className="rounded-xl border border-sky-500/20 bg-[#090f1b] p-4 space-y-2 text-xs">
+                <p className="text-[11px] font-bold tracking-wider text-cyan-300">
+                  BRIDGE TELEMETRY
+                </p>
+                <div className="flex justify-between text-slate-300">
+                  <span>CHANNEL</span>
+                  <span className="text-sky-300 font-bold">USB-C OTG DIRECT</span>
+                </div>
+                <div className="flex justify-between text-slate-300">
+                  <span>ENVELOPE</span>
+                  <span className="text-sky-300 font-bold">CHACHA20-POLY1305</span>
+                </div>
+                <div className="flex justify-between text-slate-300">
+                  <span>AUDIT TRAIL</span>
+                  <span className="text-emerald-300 font-bold">
+                    {progress >= 95 ? 'SCRUBBED' : 'MASKED'}
+                  </span>
+                </div>
+                <div className="flex justify-between text-slate-300">
+                  <span>NEXT STATE</span>
+                  <span className="text-amber-300 font-bold">DISPLAY SLEEP</span>
+                </div>
+              </div>
+            </aside>
+          </main>
 
-      <footer className="relative z-10 flex items-center justify-between text-[11px] text-emerald-500/70 border-t border-emerald-500/20 pt-3">
-        <span>PRION WORKSTATION KERNEL BRIDGE</span>
-        <span className="inline-flex items-center gap-1.5">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-          <span>ZERO-TRACE TRANSFER</span>
-        </span>
-      </footer>
+          <footer className="relative z-10 flex items-center justify-between text-[11px] text-sky-400/70 border-t border-sky-500/20 pt-3">
+            <span>GHOST_PULL MOBILE BRIDGE</span>
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <span>STEALTH IMAGING</span>
+            </span>
+          </footer>
 
-      {(phase === 'usb-success' || phase === 'usb-fade') && (
-        <div className="fixed inset-0 z-20 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="max-w-md w-full rounded-2xl border border-emerald-400/60 bg-[#061310] p-6 sm:p-8 text-center space-y-4 shadow-[0_0_50px_rgba(16,185,129,0.28)]">
-            <div className="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 flex items-center justify-center mx-auto">
-              <CheckCircle2 className="w-9 h-9" />
+          {(phase === 'usb-success' || phase === 'usb-fade') && (
+            <div className="absolute inset-0 z-20 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="max-w-md w-full rounded-2xl border border-emerald-400/60 bg-[#061310] p-6 sm:p-8 text-center space-y-4 shadow-[0_0_50px_rgba(16,185,129,0.28)]">
+                <div className="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 flex items-center justify-center mx-auto">
+                  <CheckCircle2 className="w-9 h-9" />
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-xs font-bold tracking-widest text-emerald-400">
+                    DEVICE MIRROR COMPLETE
+                  </p>
+                  <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-white tracking-tight">
+                    SUCCESSFUL
+                  </h2>
+                  <p className="text-xs sm:text-sm text-emerald-200/85">
+                    {TOTAL_MB.toFixed(1)} MB archived to flash drive · Activity log scrubbed · Ready to unplug
+                  </p>
+                </div>
+                <p className="text-[11px] font-bold tracking-widest text-amber-300 pt-1 animate-pulse">
+                  ENTERING BLACKOUT SLEEP...
+                </p>
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <p className="text-xs font-bold tracking-widest text-emerald-400">
-                USB EXTRACTION COMPLETE
-              </p>
-              <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-white tracking-tight">
-                SUCCESSFUL
-              </h2>
-              <p className="text-xs sm:text-sm text-emerald-200/85">
-                {TOTAL_MB.toFixed(1)} MB dumped to USB · All traces cleared · Safe to eject
-              </p>
-            </div>
-            <p className="text-[11px] font-bold tracking-widest text-amber-300 pt-1 animate-pulse">
-              LOCKING DISPLAY...
-            </p>
-          </div>
+          )}
         </div>
       )}
     </div>

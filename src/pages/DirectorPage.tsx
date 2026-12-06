@@ -4,6 +4,7 @@ import {
   Calendar,
   Clock,
   Download,
+  Flame,
   Mail,
   MessageSquare,
   MonitorOff,
@@ -157,6 +158,11 @@ export default function DirectorPage() {
           'Na-lock out lahat ng accounts namin dahil sa link mo! Hinahanap ka na ni Sir sa IT Admin!',
         );
       }, 900);
+    });
+
+  const handleSimulateChatFight = () =>
+    fire('Simulate Staff GC Chat Fight (@Paolo)', async () => {
+      await syncActions.triggerStaffGcFight();
     });
 
   const handleBuyerPayout = () =>
@@ -439,8 +445,17 @@ export default function DirectorPage() {
 
             <button
               type="button"
+              onClick={handleSimulateChatFight}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-orange-600 hover:bg-orange-500 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
+            >
+              <Flame className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Simulate Chat Fight (@Paolo GC)</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleBuyerPayout}
-              className={`min-h-[60px] px-4 py-3.5 rounded-2xl active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold ${
+              className={`min-h-[60px] px-4 py-3.5 rounded-2xl active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold sm:col-span-2 ${
                 state.events.anonBuyerPayout.paid
                   ? 'bg-emerald-600 ring-2 ring-emerald-300'
                   : 'bg-emerald-700 hover:bg-emerald-600'
