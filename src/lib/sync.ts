@@ -1225,6 +1225,20 @@ class SyncEngine {
       updatedAt: resetAt,
     });
   }
+
+  public async resetCapturedCredentials(): Promise<void> {
+    if (this.mode === 'firestore') {
+      await this.clearSubcollection('credentials');
+      this.state = {
+        ...this.state,
+        harvester: { credentials: {} },
+      };
+      this.persistLocalState(this.state);
+      this.emitState();
+      return;
+    }
+    await this.setPath('/harvester/credentials', {});
+  }
 }
 
 export const syncEngine = new SyncEngine();
@@ -1430,6 +1444,9 @@ export const syncActions = {
   },
   async resetFaceboolChat() {
     await syncEngine.resetFaceboolChat();
+  },
+  async resetCapturedCredentials() {
+    await syncEngine.resetCapturedCredentials();
   },
   async factoryReset() {
     const fresh = createInitialState();
