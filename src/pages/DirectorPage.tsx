@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Calendar,
   Clock,
+  Download,
   Mail,
   MessageSquare,
   Radio,
@@ -10,9 +11,11 @@ import {
   ShieldAlert,
   Siren,
   Trash2,
+  Volume2,
   Wallet,
   Zap,
 } from 'lucide-react';
+import { type ChimeVariant, downloadChimeWav, playNotificationChime } from '../lib/audio';
 import { getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState, useSyncStatus } from '../lib/sync';
 
 function toDateInputValue(d: Date): string {
@@ -160,6 +163,11 @@ export default function DirectorPage() {
   const handleFactoryReset = () =>
     fire('Full Factory Reset', async () => {
       await syncActions.factoryReset();
+    });
+
+  const handleExportSound = (variant: ChimeVariant, label: string) =>
+    fire(`Export ${label} (.wav)`, async () => {
+      await downloadChimeWav(variant);
     });
 
   const harvestedCount = Object.keys(state.harvester.credentials).length;
@@ -392,6 +400,52 @@ export default function DirectorPage() {
               <Siren className="w-5 h-5 shrink-0" />
               <span className="text-sm leading-tight">Stakeout Red Canary Alarm</span>
             </button>
+          </div>
+        </section>
+
+        <section className="space-y-2.5 pt-2 border-t border-slate-800">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-display font-bold text-slate-400 tracking-wide">
+              SOUND ASSETS (.WAV EXPORT)
+            </h2>
+            <span className="font-mono text-[11px] text-slate-500">48 kHz PCM</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {(
+              [
+                { variant: 'default', label: 'Email Notif Chime', file: 'prion-email-notif.wav' },
+                { variant: 'urgent', label: 'Urgent Security Alert', file: 'prion-urgent-alert.wav' },
+                { variant: 'canary', label: 'Red Canary Alarm', file: 'prion-canary-alarm.wav' },
+              ] as const
+            ).map((sfx) => (
+              <div
+                key={sfx.variant}
+                className="rounded-2xl bg-[#0d1420] border border-slate-800 p-3.5 flex flex-col justify-between gap-3"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-white">{sfx.label}</p>
+                  <p className="font-mono text-[11px] text-slate-400 mt-0.5">{sfx.file}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => playNotificationChime(sfx.variant)}
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Volume2 className="w-3.5 h-3.5 text-sky-400" />
+                    <span>Preview</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExportSound(sfx.variant, sfx.label)}
+                    className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download .wav</span>
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
 
