@@ -187,6 +187,11 @@ export default function DirectorPage() {
       await syncActions.setStakeoutStage(stage);
     });
 
+  const handleGabHackedBackNotif = () =>
+    fire('Send "Hacked Back" Breach Alert (Gab)', async () => {
+      await syncActions.sendGabHackedBackNotif();
+    });
+
   const handleResetFaceboolChat = () =>
     fire('Reset Facebool Chat', async () => {
       await syncActions.resetFaceboolChat();
@@ -555,6 +560,15 @@ export default function DirectorPage() {
             >
               <Siren className="w-5 h-5 shrink-0" />
               <span className="text-sm leading-tight">Stakeout Red Canary Alarm</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleGabHackedBackNotif}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-rose-700 hover:bg-rose-600 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold sm:col-span-2"
+            >
+              <ShieldAlert className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Send &ldquo;Hacked Back&rdquo; Alert (Gab)</span>
             </button>
           </div>
         </section>

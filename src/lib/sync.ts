@@ -1570,6 +1570,13 @@ export const syncActions = {
       updatedAt: Date.now(),
     });
   },
+  sendGabHackedBackNotif() {
+    return syncEngine.setPath('/facebool/liveTyping', {
+      thread: 'gab_hacked_back',
+      text: '',
+      updatedAt: Date.now(),
+    });
+  },
   addHarvestedCredential(email: string, password: string, status: 'CAPTURED' | 'LOCKED' = 'CAPTURED') {
     const id = makeId('cred');
     const payload: HarvestedCredential = {
