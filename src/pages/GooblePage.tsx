@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BatteryLow,
   Cloud,
   FolderOpen,
   HardDrive,
+  Loader2,
   Lock,
   MapPin,
   Radio,
@@ -20,14 +21,35 @@ export default function GooblePage() {
   const [email, setEmail] = useState('paolo.santos@gooble.com');
   const [password, setPassword] = useState('');
   const [pinged, setPinged] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [pingStatus, setPingStatus] = useState<string | null>(null);
+  const pingTimerRef = useRef<number | null>(null);
 
-  const handlePingDevice = async () => {
-    setPinged(true);
-    setPingStatus('PING SENT — DEVICE LOCATED & SECURITY LOGIN ALERT PUSHED');
-    await syncActions.sendGoobleAlert(
-      'Gooble Security Alert: New sign-in on Gooble Find My Device from Linux Proxy (Metro Manila)',
-    );
+  useEffect(() => {
+    return () => {
+      if (pingTimerRef.current !== null) {
+        window.clearTimeout(pingTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handlePingDevice = () => {
+    if (locating) return;
+    if (pingTimerRef.current !== null) {
+      window.clearTimeout(pingTimerRef.current);
+    }
+    setPinged(false);
+    setLocating(true);
+    setPingStatus('CONTACTING DEVICE — TRIANGULATING CELLULAR & GPS SIGNAL...');
+    pingTimerRef.current = window.setTimeout(() => {
+      pingTimerRef.current = null;
+      setLocating(false);
+      setPinged(true);
+      setPingStatus('PING SENT — DEVICE LOCATED & SECURITY LOGIN ALERT PUSHED');
+      void syncActions.sendGoobleAlert(
+        'Gooble Security Alert: New sign-in on Gooble Find My Device from Linux Proxy (Metro Manila)',
+      );
+    }, 3000);
   };
 
   return (
@@ -182,8 +204,20 @@ export default function GooblePage() {
                     <h2 className="text-lg font-display font-extrabold text-slate-900">
                       Paolo&apos;s Smartphone
                     </h2>
-                    <p className={`text-sm font-bold mt-0.5 ${pinged ? 'text-emerald-700' : 'text-slate-500'}`}>
-                      {pinged ? 'ONLINE • ACTIVE CELLULAR' : 'STANDBY • AWAITING LOCATION PING'}
+                    <p
+                      className={`text-sm font-bold mt-0.5 ${
+                        locating
+                          ? 'text-blue-600'
+                          : pinged
+                            ? 'text-emerald-700'
+                            : 'text-slate-500'
+                      }`}
+                    >
+                      {locating
+                        ? 'LOCATING • PINGING CELLULAR TOWER...'
+                        : pinged
+                          ? 'ONLINE • ACTIVE CELLULAR'
+                          : 'STANDBY • AWAITING LOCATION PING'}
                     </p>
                     <div className="flex items-center gap-1.5 text-sm font-semibold text-amber-700 mt-1">
                       <BatteryLow className="w-4 h-4" />
@@ -207,6 +241,11 @@ export default function GooblePage() {
                       <span>Last Bus Stop ({currentSimTime}) • CURRENT</span>
                     </div>
                   </div>
+                ) : locating ? (
+                  <div className="pt-3 border-t border-slate-200 flex items-center gap-2.5 text-xs font-semibold text-blue-700">
+                    <Loader2 className="w-4 h-4 animate-spin text-blue-600 shrink-0" />
+                    <span>Acquiring encrypted GPS fix and commute timeline...</span>
+                  </div>
                 ) : (
                   <div className="pt-3 border-t border-slate-200 text-xs text-slate-500">
                     Location history hidden until device responds to an active ping.
@@ -216,16 +255,33 @@ export default function GooblePage() {
 
               <button
                 type="button"
+                disabled={locating}
                 onClick={handlePingDevice}
-                className="w-full min-h-[54px] px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-base font-extrabold inline-flex items-center justify-center gap-2.5 transition"
+                className="w-full min-h-[54px] px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] disabled:opacity-75 disabled:cursor-wait text-white text-base font-extrabold inline-flex items-center justify-center gap-2.5 transition"
               >
-                <Radio className="w-5 h-5" />
-                <span>Ping / Locate Device</span>
+                {locating ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span>Locating Device...</span>
+                  </>
+                ) : (
+                  <>
+                    <Radio className="w-5 h-5" />
+                    <span>Ping / Locate Device</span>
+                  </>
+                )}
               </button>
 
               {pingStatus && (
-                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-bold text-emerald-800">
-                  {pingStatus}
+                <div
+                  className={`rounded-xl border px-4 py-3 text-sm font-bold flex items-center gap-2.5 ${
+                    locating
+                      ? 'bg-blue-50 border-blue-200 text-blue-800'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  }`}
+                >
+                  {locating && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+                  <span>{pingStatus}</span>
                 </div>
               )}
             </div>
@@ -236,7 +292,7 @@ export default function GooblePage() {
           </aside>
 
           <section className="lg:col-span-8 bg-[#eef2f6] min-h-[380px]">
-            <GoobleCommuteMap pinged={pinged} currentTimeLabel={currentSimTime} />
+            <GoobleCommuteMap pinged={pinged} locating={locating} currentTimeLabel={currentSimTime} />
           </section>
         </main>
       )}

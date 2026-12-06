@@ -1,8 +1,10 @@
 export function GoobleCommuteMap({
   pinged,
+  locating = false,
   currentTimeLabel,
 }: {
   pinged: boolean;
+  locating?: boolean;
   currentTimeLabel?: string;
 }) {
   return (
@@ -64,6 +66,32 @@ export function GoobleCommuteMap({
             </text>
           </g>
         </>
+      ) : locating ? (
+        <g transform="translate(360, 200)">
+          <circle r="22" fill="#2563eb" opacity="0.24">
+            <animate attributeName="r" values="18;118" dur="1.5s" repeatCount="indefinite" />
+            <animate attributeName="opacity" values="0.35;0" dur="1.5s" repeatCount="indefinite" />
+          </circle>
+          <circle r="22" fill="#2563eb" opacity="0.24">
+            <animate attributeName="r" values="18;118" dur="1.5s" begin="0.75s" repeatCount="indefinite" />
+            <animate attributeName="opacity" values="0.35;0" dur="1.5s" begin="0.75s" repeatCount="indefinite" />
+          </circle>
+          <circle r="56" fill="none" stroke="#2563eb" strokeWidth="2" strokeDasharray="10 8" opacity="0.75">
+            <animateTransform
+              attributeName="transform"
+              type="rotate"
+              from="0 0 0"
+              to="360 0 0"
+              dur="2.4s"
+              repeatCount="indefinite"
+            />
+          </circle>
+          <circle r="10" fill="#2563eb" stroke="#ffffff" strokeWidth="3" />
+          <rect x="-152" y="28" width="304" height="34" rx="8" fill="#0f2942" />
+          <text x="0" y="49" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="700">
+            Locating device • Triangulating GPS signal...
+          </text>
+        </g>
       ) : (
         <g transform="translate(360, 200)">
           <circle r="54" fill="none" stroke="#94a3b8" strokeWidth="1.5" strokeDasharray="6 6" opacity="0.5" />
