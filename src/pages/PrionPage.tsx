@@ -5,17 +5,24 @@ import {
   CheckCircle2,
   ChevronRight,
   FolderLock,
+  Heart,
   Inbox,
   KeyRound,
   Lock,
+  LogOut,
   Mail,
+  MessageCircle,
   Search,
+  Send,
+  Share2,
   Shield,
   ShieldAlert,
   ShieldCheck,
   Ticket,
   Trash2,
   UserCheck,
+  Users,
+  X,
 } from 'lucide-react';
 import {
   NotificationManager,
@@ -30,7 +37,16 @@ import {
   createAmbientTicket,
   createFloodTicket,
 } from '../lib/helpdeskData';
-import { getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
+import {
+  type AppAccount,
+  clearPrionAccount,
+  deriveAccountFromEmail,
+  emailsMatchAccount,
+  loadPrionAccount,
+  normalizeEmailInput,
+  savePrionAccount,
+} from '../lib/identity';
+import { PRION_ILY_LINK, getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
 
 interface CorporateNotification {
   id: string;
@@ -80,10 +96,16 @@ export default function PrionPage() {
   const simNow = useSimulatedNow(1000);
 
   const fromPhish = searchParams.get('fromPhish') === '1';
-  const [loggedIn, setLoggedIn] = useState<boolean>(fromPhish);
-  const [loginEmail, setLoginEmail] = useState('paolo@prion.inc');
+  const [account, setAccount] = useState<AppAccount | null>(() => {
+    const saved = loadPrionAccount();
+    if (saved) return saved;
+    if (fromPhish) return deriveAccountFromEmail('paolo@prion.inc');
+    return null;
+  });
+  const [loginEmail, setLoginEmail] = useState(() => loadPrionAccount()?.email || '');
   const [loginPassword, setLoginPassword] = useState('');
   const [activeTab, setActiveTab] = useState<PrionTab>(fromPhish ? 'notifications' : 'tickets');
+  const loggedIn = Boolean(account);
 
   const [tickets, setTickets] = useState<HelpdeskTicket[]>(() =>
     buildInitialTickets(getSimulatedTimestamp(syncState.events.simulatedTime)),
@@ -95,6 +117,12 @@ export default function PrionPage() {
   const [queueSurgeAlert, setQueueSurgeAlert] = useState<boolean>(false);
 
   const [selectedMailId, setSelectedMailId] = useState<string>('mail-1');
+  const [shareModalMailId, setShareModalMailId] = useState<string | null>(null);
+  const [shareChannel, setShareChannel] = useState<'email' | 'messenger'>('email');
+  const [customShareEmail, setCustomShareEmail] = useState('');
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [sharingBusy, setSharingBusy] = useState(false);
+
   const [notifications, setNotifications] = useState<CorporateNotification[]>(() => [
     {
       id: 'init-n1',
@@ -117,6 +145,8 @@ export default function PrionPage() {
   const lastPhishSentRef = useRef<number>(0);
   const lastLockoutRef = useRef<number>(0);
   const lastBotFloodUpdatedRef = useRef<number>(syncState.events.botFlood.updatedAt);
+  const seenPrionMailIdsRef = useRef<Set<string>>(new Set(Object.keys(syncState.prionMails || {})));
+  const mailNotifArmedRef = useRef<boolean>(false);
   const ticketCounterRef = useRef<number>(INITIAL_TICKET_COUNT);
   const nextTicketNumRef = useRef<number>(4017);
   const ambientTimerRef = useRef<number | null>(null);
@@ -438,6 +468,47 @@ export default function PrionPage() {
   }, [floodActive, syncState.events.botFlood.active]);
 
   useEffect(() => {
+    const tid = window.setTimeout(() => {
+      seenPrionMailIdsRef.current = new Set(Object.keys(syncState.prionMails || {}));
+      mailNotifArmedRef.current = true;
+    }, 550);
+    return () => window.clearTimeout(tid);
+  }, []);
+
+  useEffect(() => {
+    if (!account) return;
+    const allSynced = Object.values(syncState.prionMails || {}).sort((a, b) => a.timestamp - b.timestamp);
+    if (!mailNotifArmedRef.current) {
+      allSynced.forEach((m) => seenPrionMailIdsRef.current.add(m.id));
+      return;
+    }
+
+    const incoming = allSynced.filter((m) => {
+      if (seenPrionMailIdsRef.current.has(m.id)) return false;
+      seenPrionMailIdsRef.current.add(m.id);
+      const addressedToMe = m.toEmail === 'everyone' || emailsMatchAccount(m.toEmail, account);
+      const sentByMe =
+        Boolean(m.sharedByEmail && emailsMatchAccount(m.sharedByEmail, account)) ||
+        (!m.isIly && emailsMatchAccount(m.fromEmail, account));
+      return addressedToMe && !sentByMe;
+    });
+
+    if (incoming.length === 0) return;
+    const latest = incoming[incoming.length - 1];
+    setSelectedMailId(latest.id);
+    fireOsNotification({
+      app: 'PRION Inc.',
+      title: `New Email — ${latest.fromName}`,
+      body: latest.subject,
+      variant: 'default',
+      onClick: () => {
+        setActiveTab('mail');
+        setSelectedMailId(latest.id);
+      },
+    });
+  }, [syncState.prionMails, account]);
+
+  useEffect(() => {
     const sentAt = syncState.events.phishEmailSent.sentAt;
     if (syncState.events.phishEmailSent.active && sentAt > 0 && sentAt !== lastPhishSentRef.current) {
       lastPhishSentRef.current = sentAt;
@@ -448,24 +519,24 @@ export default function PrionPage() {
         body: '[URGENT] Mandatory System Security Re-Verification — Login Required Within 1 Hour',
         variant: 'default',
         onClick: () => {
-          setLoggedIn(true);
+          setAccount((prev) => prev || deriveAccountFromEmail(loginEmail || 'paolo@prion.inc'));
           setActiveTab('mail');
           setSelectedMailId('mail-phish');
         },
       });
     }
-  }, [syncState.events.phishEmailSent]);
+  }, [syncState.events.phishEmailSent, loginEmail]);
 
   useEffect(() => {
     const triggeredAt = syncState.events.victimLockout.triggeredAt;
     if (syncState.events.victimLockout.active && triggeredAt > 0 && triggeredAt !== lastLockoutRef.current) {
       lastLockoutRef.current = triggeredAt;
-      setLoggedIn(true);
+      setAccount((prev) => prev || deriveAccountFromEmail(loginEmail || 'paolo@prion.inc'));
       runLockoutSequence();
     } else if (!syncState.events.victimLockout.active && sessionLockedOverlay) {
       setSessionLockedOverlay(false);
     }
-  }, [syncState.events.victimLockout, runLockoutSequence, sessionLockedOverlay]);
+  }, [syncState.events.victimLockout, runLockoutSequence, sessionLockedOverlay, loginEmail]);
 
   useEffect(() => {
     if (!fromPhish) return;
@@ -477,29 +548,69 @@ export default function PrionPage() {
 
   const mailItems = useMemo(() => {
     const baseMs = getSimulatedTimestamp(syncState.events.simulatedTime);
-    const routine = ROUTINE_EMAILS.map((m, idx) =>
-      idx === 0
-        ? {
-            ...m,
-            time: new Date(baseMs - 85 * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          }
-        : m,
-    );
-    if (!syncState.events.phishEmailSent.active) return routine;
-    return [
-      {
-        id: 'mail-phish',
-        from: 'Paolo – IT Intern <paolo.it@prion.inc>',
-        subject: '[URGENT] Mandatory System Security Re-Verification — Login Required Within 1 Hour',
-        time: new Date(baseMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        body: 'All PRION Inc. staff and interns are required to re-verify their corporate SSO session immediately following today’s security patch. Accounts not verified within 60 minutes will be temporarily suspended from workplace systems.',
-        isPhish: true,
-      },
-      ...routine,
-    ];
-  }, [syncState.events.phishEmailSent.active, syncState.events.simulatedTime]);
+    const routine = ROUTINE_EMAILS.map((m, idx) => ({
+      ...m,
+      time:
+        idx === 0
+          ? new Date(baseMs - 85 * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : m.time,
+      fromName: m.from.split('<')[0].trim(),
+      fromEmail: m.from.match(/<([^>]+)>/)?.[1] || 'hr@prion.inc',
+      isIly: false,
+      sharedByName: undefined as string | undefined,
+      originalFromName: undefined as string | undefined,
+      originalFromEmail: undefined as string | undefined,
+      toLabel: account ? `${account.name} <${account.email}>` : 'All Staff',
+    }));
+
+    const syncedVisible = Object.values(syncState.prionMails || {})
+      .filter((m) => {
+        if (!account) return false;
+        if (m.toEmail === 'everyone') return true;
+        return emailsMatchAccount(m.toEmail, account);
+      })
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .map((m) => ({
+        id: m.id,
+        from: `${m.fromName} <${m.fromEmail}>`,
+        fromName: m.fromName,
+        fromEmail: m.fromEmail,
+        subject: m.subject,
+        time: new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        body: m.body,
+        isPhish: false,
+        isIly: Boolean(m.isIly),
+        sharedByName: m.sharedByName,
+        originalFromName: m.originalFromName,
+        originalFromEmail: m.originalFromEmail,
+        toLabel: m.toLabel,
+      }));
+
+    const phishList = syncState.events.phishEmailSent.active
+      ? [
+          {
+            id: 'mail-phish',
+            from: 'Paolo – IT Intern <paolo.it@prion.inc>',
+            fromName: 'Paolo – IT Intern',
+            fromEmail: 'paolo.it@prion.inc',
+            subject: '[URGENT] Mandatory System Security Re-Verification — Login Required Within 1 Hour',
+            time: new Date(baseMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            body: 'All PRION Inc. staff and interns are required to re-verify their corporate SSO session immediately following today’s security patch. Accounts not verified within 60 minutes will be temporarily suspended from workplace systems.',
+            isPhish: true,
+            isIly: false,
+            sharedByName: undefined as string | undefined,
+            originalFromName: undefined as string | undefined,
+            originalFromEmail: undefined as string | undefined,
+            toLabel: 'All PRION Staff',
+          },
+        ]
+      : [];
+
+    return [...syncedVisible, ...phishList, ...routine];
+  }, [syncState.events.phishEmailSent.active, syncState.events.simulatedTime, syncState.prionMails, account]);
 
   const activeMail = mailItems.find((m) => m.id === selectedMailId) || mailItems[0];
+  const shareModalMail = mailItems.find((m) => m.id === shareModalMailId) || null;
 
   const passwordStrength = useMemo(() => {
     const p = newPassword;
@@ -564,89 +675,101 @@ export default function PrionPage() {
     });
   }, [tickets, ticketFilter, ticketSearch]);
 
-  const handleUpdateTicketStatus = useCallback((ticketId: string, status: TicketStatus) => {
-    const timeStr = new Date(getSimulatedTimestamp()).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-    setTickets((prev) =>
-      prev.map((t) => {
-        if (t.id !== ticketId) return t;
-        return {
-          ...t,
-          status,
-          assignee: t.assignee === 'Unassigned' ? 'Paolo Santos' : t.assignee,
-          workNotes: [
-            ...t.workNotes,
-            {
-              id: `${ticketId}-st-${Date.now()}`,
-              author: 'Paolo Santos',
-              role: 'IT Operations Desk',
-              time: timeStr,
-              body: `Updated ticket status to ${status}.`,
-              kind: 'tech',
-            },
-          ],
-        };
-      }),
-    );
-  }, []);
+  const handleUpdateTicketStatus = useCallback(
+    (ticketId: string, status: TicketStatus) => {
+      const actorName = account?.name || 'Staff User';
+      const timeStr = new Date(getSimulatedTimestamp()).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      setTickets((prev) =>
+        prev.map((t) => {
+          if (t.id !== ticketId) return t;
+          return {
+            ...t,
+            status,
+            assignee: t.assignee === 'Unassigned' ? actorName : t.assignee,
+            workNotes: [
+              ...t.workNotes,
+              {
+                id: `${ticketId}-st-${Date.now()}`,
+                author: actorName,
+                role: 'IT Operations Desk',
+                time: timeStr,
+                body: `Updated ticket status to ${status}.`,
+                kind: 'tech',
+              },
+            ],
+          };
+        }),
+      );
+    },
+    [account],
+  );
 
-  const handleAssignTicketToMe = useCallback((ticketId: string) => {
-    const timeStr = new Date(getSimulatedTimestamp()).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-    setTickets((prev) =>
-      prev.map((t) => {
-        if (t.id !== ticketId) return t;
-        return {
-          ...t,
-          assignee: 'Paolo Santos',
-          workNotes: [
-            ...t.workNotes,
-            {
-              id: `${ticketId}-as-${Date.now()}`,
-              author: 'Paolo Santos',
-              role: 'IT Operations Desk',
-              time: timeStr,
-              body: 'Claimed ticket assignment from IT Operations queue.',
-              kind: 'tech',
-            },
-          ],
-        };
-      }),
-    );
-  }, []);
+  const handleAssignTicketToMe = useCallback(
+    (ticketId: string) => {
+      const actorName = account?.name || 'Staff User';
+      const timeStr = new Date(getSimulatedTimestamp()).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      setTickets((prev) =>
+        prev.map((t) => {
+          if (t.id !== ticketId) return t;
+          return {
+            ...t,
+            assignee: actorName,
+            workNotes: [
+              ...t.workNotes,
+              {
+                id: `${ticketId}-as-${Date.now()}`,
+                author: actorName,
+                role: 'IT Operations Desk',
+                time: timeStr,
+                body: 'Claimed ticket assignment from IT Operations queue.',
+                kind: 'tech',
+              },
+            ],
+          };
+        }),
+      );
+    },
+    [account],
+  );
 
-  const handleAddTicketNote = useCallback((ticketId: string, body: string) => {
-    const timeStr = new Date(getSimulatedTimestamp()).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-    setTickets((prev) =>
-      prev.map((t) => {
-        if (t.id !== ticketId) return t;
-        return {
-          ...t,
-          workNotes: [
-            ...t.workNotes,
-            {
-              id: `${ticketId}-wn-${Date.now()}`,
-              author: 'Paolo Santos',
-              role: 'IT Operations Desk',
-              time: timeStr,
-              body,
-              kind: 'tech',
-            },
-          ],
-        };
-      }),
-    );
-  }, []);
+  const handleAddTicketNote = useCallback(
+    (ticketId: string, body: string) => {
+      const actorName = account?.name || 'Staff User';
+      const timeStr = new Date(getSimulatedTimestamp()).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      setTickets((prev) =>
+        prev.map((t) => {
+          if (t.id !== ticketId) return t;
+          return {
+            ...t,
+            workNotes: [
+              ...t.workNotes,
+              {
+                id: `${ticketId}-wn-${Date.now()}`,
+                author: actorName,
+                role: 'IT Operations Desk',
+                time: timeStr,
+                body,
+                kind: 'tech',
+              },
+            ],
+          };
+        }),
+      );
+    },
+    [account],
+  );
 
   const handleResetVictimTake = () => {
     clearLockoutTimers();
@@ -670,7 +793,91 @@ export default function PrionPage() {
     setActiveTab('mail');
   };
 
-  if (!loggedIn) {
+  const handleOpenShareModal = (mailId: string) => {
+    setShareModalMailId(mailId);
+    setShareChannel('email');
+    setCustomShareEmail('');
+    setShareFeedback(null);
+  };
+
+  const handleShareViaEmail = async (target: 'everyone' | string) => {
+    if (!account || !shareModalMail || sharingBusy) return;
+    const isEveryone = target === 'everyone';
+    const resolvedEmail = isEveryone ? 'everyone' : normalizeEmailInput(target);
+    if (!resolvedEmail) return;
+    const recipient = isEveryone ? null : deriveAccountFromEmail(resolvedEmail);
+
+    setSharingBusy(true);
+    try {
+      const fwdSubject = shareModalMail.subject.startsWith('Fwd:')
+        ? shareModalMail.subject
+        : `Fwd: ${shareModalMail.subject}`;
+      await syncActions.sendPrionMail({
+        fromName: account.name,
+        fromEmail: account.email,
+        toEmail: resolvedEmail,
+        toLabel: isEveryone ? 'Everyone (All PRION Staff)' : `${recipient?.name} <${resolvedEmail}>`,
+        subject: fwdSubject,
+        body: shareModalMail.body,
+        sharedByName: account.name,
+        sharedByEmail: account.email,
+        originalFromName: shareModalMail.originalFromName || shareModalMail.fromName,
+        originalFromEmail: shareModalMail.originalFromEmail || shareModalMail.fromEmail,
+        isIly: shareModalMail.isIly,
+      });
+      setShareFeedback(
+        isEveryone
+          ? `Shared via PRION Email as ${account.name} to Everyone (All PRION Staff)`
+          : `Shared via PRION Email as ${account.name} to ${resolvedEmail}`,
+      );
+      setCustomShareEmail('');
+    } finally {
+      setSharingBusy(false);
+    }
+  };
+
+  const handleShareViaMessenger = async (targetThread: 'staffGc' | 'coworker1') => {
+    if (!account || !shareModalMail || sharingBusy) return;
+    setSharingBusy(true);
+    try {
+      const origSender = shareModalMail.originalFromName || shareModalMail.fromName;
+      const shareText = `[Shared Email from ${origSender} — "${shareModalMail.subject}"]\n${shareModalMail.body}`;
+      await syncActions.sendFaceboolMessage(
+        targetThread,
+        account.isPaolo ? 'paolo' : 'other',
+        account.name,
+        shareText,
+      );
+      setShareFeedback(
+        targetThread === 'staffGc'
+          ? `Shared to Facebool Messenger (Everyone · All Staff GC) as ${account.name}`
+          : `Shared to Facebool Messenger (Coworker Chat) as ${account.name}`,
+      );
+    } finally {
+      setSharingBusy(false);
+    }
+  };
+
+  const handlePrionSignIn = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = normalizeEmailInput(loginEmail);
+    if (!cleaned) return;
+    const nextAcc = deriveAccountFromEmail(cleaned);
+    savePrionAccount(nextAcc);
+    setAccount(nextAcc);
+    setLoginEmail(nextAcc.email);
+    setLoginPassword('');
+  };
+
+  const handlePrionLogout = () => {
+    clearPrionAccount();
+    setAccount(null);
+    setLoginPassword('');
+    setShareModalMailId(null);
+  };
+
+  if (!loggedIn || !account) {
+    const previewAcc = loginEmail.trim() ? deriveAccountFromEmail(loginEmail) : null;
     return (
       <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col justify-center items-center p-4">
         <NotificationManager theme="light" />
@@ -690,17 +897,11 @@ export default function PrionPage() {
             </div>
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setLoggedIn(true);
-            }}
-            className="p-7 space-y-5"
-          >
+          <form onSubmit={handlePrionSignIn} className="p-7 space-y-5">
             <div>
               <h2 className="text-xl font-display font-bold text-slate-900">Workplace Sign In</h2>
               <p className="text-sm text-slate-600 mt-1">
-                Sign in with your PRION corporate account to continue.
+                Sign in with your PRION corporate email to open your personal workspace.
               </p>
             </div>
 
@@ -708,19 +909,24 @@ export default function PrionPage() {
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1.5">Corporate Email</label>
                 <input
-                  type="email"
+                  type="text"
                   required
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
-                  className="w-full min-h-[48px] rounded-xl border border-slate-300 px-4 py-2.5 text-base text-slate-900 focus:outline-none focus:border-[#0f2942] focus:ring-2 focus:ring-[#0f2942]/15"
+                  placeholder="e.g. paolo@prion.inc or chris@prion.inc"
+                  className="w-full min-h-[48px] rounded-xl border border-slate-300 px-4 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0f2942] focus:ring-2 focus:ring-[#0f2942]/15"
                 />
+                {previewAcc && (
+                  <p className="text-xs text-slate-500 mt-1.5">
+                    Signing in as <span className="font-semibold text-slate-800">{previewAcc.name}</span> ({previewAcc.email})
+                  </p>
+                )}
               </div>
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1.5">Password</label>
                 <input
                   type="password"
-                  required
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="Enter corporate password"
@@ -745,7 +951,9 @@ export default function PrionPage() {
     );
   }
 
-  const unreadMailCount = syncState.events.phishEmailSent.active ? 1 : 0;
+  const unreadMailCount =
+    (syncState.events.phishEmailSent.active ? 1 : 0) +
+    mailItems.filter((m) => m.isIly || Boolean(m.sharedByName)).length;
   const criticalNotifCount = notifications.filter((n) => n.severity === 'critical').length;
 
   return (
@@ -826,14 +1034,29 @@ export default function PrionPage() {
             })}
           </nav>
 
-          <div className="hidden md:flex items-center gap-3 shrink-0">
-            <span className="font-mono text-xs text-sky-200/80 tabular-nums whitespace-nowrap">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="hidden lg:inline font-mono text-xs text-sky-200/80 tabular-nums whitespace-nowrap">
               {simNow.toLocaleDateString([], { month: 'short', day: 'numeric' })} · {simNow.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </span>
             <NotificationPermissionIcon dark />
-            <span className="text-sm font-medium text-sky-100 whitespace-nowrap">
-              {loginEmail}
-            </span>
+            <div className="hidden sm:flex items-center gap-2 pl-1">
+              <div className={`w-7 h-7 rounded-full ${account.avatarBg} text-white text-xs font-bold flex items-center justify-center shrink-0`}>
+                {account.initials}
+              </div>
+              <div className="leading-tight">
+                <p className="text-xs font-bold text-white whitespace-nowrap">{account.name}</p>
+                <p className="text-[11px] font-mono text-sky-200/80 whitespace-nowrap">{account.email}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handlePrionLogout}
+              title="Log out / Switch account"
+              aria-label="Log out"
+              className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors shrink-0"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </header>
@@ -1065,61 +1288,165 @@ export default function PrionPage() {
         {activeTab === 'mail' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl overflow-hidden">
-              <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between">
-                <div className="flex items-center gap-2 font-display font-bold text-slate-900">
-                  <Inbox className="w-4 h-4 text-[#0f2942]" />
-                  <span>Corporate Inbox</span>
+              <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-display font-bold text-slate-900 min-w-0">
+                  <Inbox className="w-4 h-4 text-[#0f2942] shrink-0" />
+                  <span className="truncate">{account.name}&apos;s Inbox</span>
                 </div>
-                <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                <span className="text-xs font-semibold text-slate-500 tabular-nums shrink-0">
                   {mailItems.length} messages
                 </span>
               </div>
               <div className="divide-y divide-slate-100">
                 {mailItems.map((mail) => (
-                  <button
+                  <div
                     key={mail.id}
-                    type="button"
-                    onClick={() => setSelectedMailId(mail.id)}
-                    className={`w-full text-left p-4 transition-colors ${
+                    className={`flex items-start gap-2 p-4 transition-colors ${
                       activeMail.id === mail.id
                         ? 'bg-sky-50'
-                        : mail.isPhish
-                          ? 'bg-amber-50/70 hover:bg-amber-50'
-                          : 'hover:bg-slate-50'
+                        : mail.isIly
+                          ? 'bg-rose-50/70 hover:bg-rose-50'
+                          : mail.isPhish
+                            ? 'bg-amber-50/70 hover:bg-amber-50'
+                            : 'hover:bg-slate-50'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-sm truncate ${mail.isPhish ? 'font-extrabold text-[#0f2942]' : 'font-semibold text-slate-800'}`}>
-                        {mail.from.split('<')[0].trim()}
-                      </span>
-                      <span className="text-xs font-mono text-slate-500 shrink-0 tabular-nums">{mail.time}</span>
-                    </div>
-                    <p className={`text-sm mt-1 line-clamp-2 ${mail.isPhish ? 'font-bold text-red-700' : 'text-slate-700'}`}>
-                      {mail.subject}
-                    </p>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMailId(mail.id)}
+                      className="flex-1 text-left min-w-0"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-sm truncate inline-flex items-center gap-1.5 ${
+                            mail.isIly || mail.isPhish ? 'font-extrabold text-[#0f2942]' : 'font-semibold text-slate-800'
+                          }`}
+                        >
+                          {mail.isIly && <Heart className="w-3.5 h-3.5 text-rose-500 shrink-0 fill-rose-500" />}
+                          <span className="truncate">{mail.fromName}</span>
+                        </span>
+                        <span className="text-xs font-mono text-slate-500 shrink-0 tabular-nums">{mail.time}</span>
+                      </div>
+                      <p
+                        className={`text-sm mt-1 line-clamp-2 ${
+                          mail.isIly
+                            ? 'font-bold text-rose-700'
+                            : mail.isPhish
+                              ? 'font-bold text-red-700'
+                              : 'text-slate-700'
+                        }`}
+                      >
+                        {mail.subject}
+                      </p>
+                      {mail.sharedByName && (
+                        <p className="text-[11px] text-slate-500 mt-1">
+                          Shared by {mail.sharedByName} → {mail.toLabel}
+                        </p>
+                      )}
+                    </button>
+
+                    {(mail.isIly || mail.isPhish) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMailId(mail.id);
+                          handleOpenShareModal(mail.id);
+                        }}
+                        title="Share email"
+                        aria-label={`Share ${mail.subject}`}
+                        className="shrink-0 min-h-[34px] px-2.5 py-1.5 rounded-lg bg-[#0f2942] hover:bg-[#163a5c] text-white text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>Share</span>
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
             </div>
 
             <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
-              <div className="border-b border-slate-200 pb-4 space-y-2">
-                {activeMail.isPhish && (
-                  <p className="text-xs font-extrabold text-red-600 tracking-wide">
-                    HIGH PRIORITY • INTERNAL IT SECURITY NOTICE
-                  </p>
-                )}
-                <h2 className="text-xl sm:text-2xl font-display font-bold text-slate-900 leading-snug">
-                  {activeMail.subject}
-                </h2>
+              <div className="border-b border-slate-200 pb-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1 min-w-0 flex-1">
+                    {activeMail.isPhish && (
+                      <p className="text-xs font-extrabold text-red-600 tracking-wide">
+                        HIGH PRIORITY • INTERNAL IT SECURITY NOTICE
+                      </p>
+                    )}
+                    {activeMail.isIly && (
+                      <p className="text-xs font-extrabold text-rose-600 tracking-wide inline-flex items-center gap-1.5">
+                        <Heart className="w-3.5 h-3.5 fill-rose-500" />
+                        <span>
+                          {activeMail.sharedByName
+                            ? `FORWARDED BY ${activeMail.sharedByName.toUpperCase()} · ${activeMail.toLabel.toUpperCase()}`
+                            : 'PERSONAL MESSAGE • PRION CORPORATE MAIL'}
+                        </span>
+                      </p>
+                    )}
+                    <h2 className="text-xl sm:text-2xl font-display font-bold text-slate-900 leading-snug">
+                      {activeMail.subject}
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenShareModal(activeMail.id)}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0f2942] hover:bg-[#163a5c] text-white text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap shrink-0 shadow-xs transition-colors"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    <span>Share</span>
+                  </button>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
-                  <span className="font-semibold text-slate-800">{activeMail.from}</span>
+                  <div>
+                    <p className="font-semibold text-slate-800">{activeMail.from}</p>
+                    <p className="text-xs text-slate-500">To: {activeMail.toLabel}</p>
+                    {activeMail.originalFromName && activeMail.sharedByName && (
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Original sender: {activeMail.originalFromName} &lt;{activeMail.originalFromEmail}&gt;
+                      </p>
+                    )}
+                  </div>
                   <span className="font-mono text-xs tabular-nums">{activeMail.time}</span>
                 </div>
               </div>
 
               <div className="text-base text-slate-800 leading-relaxed space-y-4">
-                <p>{activeMail.body}</p>
+                <div className="whitespace-pre-wrap break-words">
+                  {activeMail.body.split(/(https?:\/\/\S+)/g).map((part, idx) =>
+                    part.startsWith('http://') || part.startsWith('https://') ? (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => navigate('/phish')}
+                        className="text-blue-600 hover:text-blue-800 underline font-mono text-sm break-all text-left"
+                      >
+                        {part}
+                      </button>
+                    ) : (
+                      <span key={idx}>{part}</span>
+                    ),
+                  )}
+                </div>
+
+                {activeMail.isIly && activeMail.body.includes(PRION_ILY_LINK) && (
+                  <div className="rounded-xl bg-rose-50/70 border border-rose-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-rose-700">ATTACHED VERIFICATION LINK</p>
+                      <p className="text-xs font-mono text-slate-600 truncate mt-0.5">{PRION_ILY_LINK}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/phish')}
+                      className="min-h-[40px] px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 transition-colors"
+                    >
+                      Open Link
+                    </button>
+                  </div>
+                )}
+
                 {activeMail.isPhish && (
                   <div className="rounded-xl bg-slate-50 border border-slate-200 p-5 space-y-4">
                     <p className="text-sm font-semibold text-slate-700">
@@ -1135,6 +1462,158 @@ export default function PrionPage() {
                     <p className="text-xs font-mono text-slate-500">
                       Portal link: https://prion-security-verify.net/sso/verify
                     </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {shareModalMail && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden text-slate-900">
+              <div className="px-5 py-4 bg-[#0f2942] text-white flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Share2 className="w-4 h-4 text-sky-300 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-base font-display font-bold truncate">Share Email</h3>
+                    <p className="text-xs text-sky-200 truncate">
+                      Sharing as {account.name} ({account.email})
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShareModalMailId(null)}
+                  aria-label="Close share modal"
+                  className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                  <p className="text-xs font-bold text-slate-900 truncate">{shareModalMail.subject}</p>
+                  <p className="text-xs text-slate-500 truncate mt-0.5">From {shareModalMail.from}</p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShareChannel('email');
+                      setShareFeedback(null);
+                    }}
+                    className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                      shareChannel === 'email'
+                        ? 'bg-white text-[#0f2942] shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Mail className="w-4 h-4" />
+                    <span>PRION Email</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShareChannel('messenger');
+                      setShareFeedback(null);
+                    }}
+                    className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                      shareChannel === 'messenger'
+                        ? 'bg-[#1877f2] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Facebool Messenger</span>
+                  </button>
+                </div>
+
+                {shareChannel === 'email' ? (
+                  <div className="space-y-3">
+                    <button
+                      type="button"
+                      disabled={sharingBusy}
+                      onClick={() => void handleShareViaEmail('everyone')}
+                      className="w-full min-h-[54px] px-4 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-left flex items-center justify-between gap-3 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                          <Users className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-extrabold">Everyone</p>
+                          <p className="text-xs text-rose-100 truncate">Forward to all PRION staff (142 employees)</p>
+                        </div>
+                      </div>
+                      <Send className="w-4 h-4 shrink-0" />
+                    </button>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleShareViaEmail(customShareEmail);
+                      }}
+                      className="flex gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={customShareEmail}
+                        onChange={(e) => setCustomShareEmail(e.target.value)}
+                        placeholder="Or send to specific email..."
+                        className="flex-1 min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:outline-none focus:border-[#0f2942]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={sharingBusy || !customShareEmail.trim()}
+                        className="min-h-[42px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-bold shrink-0"
+                      >
+                        Send
+                      </button>
+                    </form>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      disabled={sharingBusy}
+                      onClick={() => void handleShareViaMessenger('staffGc')}
+                      className="w-full min-h-[54px] px-4 py-3 rounded-xl bg-[#1877f2] hover:bg-[#166fe5] disabled:opacity-50 text-white text-left flex items-center justify-between gap-3 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                          <Users className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-extrabold">Everyone (PRION Staff GC)</p>
+                          <p className="text-xs text-blue-100 truncate">Share as {account.name} to All Staff Group Chat</p>
+                        </div>
+                      </div>
+                      <Send className="w-4 h-4 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={sharingBusy}
+                      onClick={() => void handleShareViaMessenger('coworker1')}
+                      className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 text-left flex items-center justify-between gap-3 transition-colors"
+                    >
+                      <span className="text-sm font-bold">Coworker Direct Chat</span>
+                      <Send className="w-4 h-4 text-slate-500" />
+                    </button>
+                  </div>
+                )}
+
+                {shareFeedback && (
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-emerald-800">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{shareFeedback}</span>
                   </div>
                 )}
               </div>

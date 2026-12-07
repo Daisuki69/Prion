@@ -2,17 +2,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { CheckCircle2, Cpu, ShieldCheck, Smartphone, Terminal, Usb } from 'lucide-react';
 import { playNotificationChime } from '../lib/audio';
+import { ACCOUNT_CHANGE_EVENT, loadFaceboolAccount, loadPrionAccount } from '../lib/identity';
 import { syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
 
 export function isPaoloRoute(pathname: string, search: string): boolean {
   const params = new URLSearchParams(search);
   const asRole = params.get('as');
-  return (
-    pathname === '/hub/paolo' ||
-    pathname === '/prion' ||
-    pathname === '/phish' ||
-    (pathname === '/facebool' && asRole !== 'gab')
-  );
+  if (pathname === '/prion') {
+    const prionAcc = loadPrionAccount();
+    return !prionAcc || prionAcc.isPaolo;
+  }
+  if (pathname === '/facebool') {
+    if (asRole === 'gab') return false;
+    const fbAcc = loadFaceboolAccount();
+    return !fbAcc || fbAcc.isPaolo;
+  }
+  return pathname === '/hub/paolo' || pathname === '/phish';
 }
 
 type OverlayPhase = 'none' | 'usb-handshake' | 'usb-dumping' | 'usb-success' | 'usb-fade' | 'blackscreen';
@@ -69,6 +74,15 @@ export function PaoloDeviceOverlay() {
   const location = useLocation();
   const state = useSyncState();
   const simNow = useSimulatedNow(1000);
+  const [accountVersion, setAccountVersion] = useState(0);
+
+  useEffect(() => {
+    const onAccountChange = () => setAccountVersion((v) => v + 1);
+    window.addEventListener(ACCOUNT_CHANGE_EVENT, onAccountChange);
+    return () => window.removeEventListener(ACCOUNT_CHANGE_EVENT, onAccountChange);
+  }, []);
+
+  void accountVersion;
   const onPaoloScreen = isPaoloRoute(location.pathname, location.search);
 
   const { playing, mode, updatedAt } = state.events.cameraFlip;

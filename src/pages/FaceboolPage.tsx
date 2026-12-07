@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Camera,
@@ -31,36 +31,20 @@ import {
   type AmbientComment,
   type AmbientPost,
 } from '../lib/faceboolAmbient';
+import {
+  type AppAccount,
+  clearFaceboolAccount,
+  deriveAccountFromEmail,
+  isMessageFromAccount,
+  loadFaceboolAccount,
+  normalizeEmailInput,
+  saveFaceboolAccount,
+} from '../lib/identity';
 import { compressImageFile, getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
 import { useGabPaoloPostNotifier } from '../lib/useGabPaoloPostNotifier';
 import type { FaceboolComment, FaceboolPost } from '../lib/types';
 
-type ProfileRole = 'paolo' | 'gab';
-
-interface ProfileMeta {
-  role: ProfileRole;
-  name: string;
-  initials: string;
-  email: string;
-  avatarBg: string;
-}
-
-const PROFILES: Record<ProfileRole, ProfileMeta> = {
-  paolo: {
-    role: 'paolo',
-    name: 'Paolo Santos',
-    initials: 'PS',
-    email: 'paolo.santos@gooble.com',
-    avatarBg: 'bg-[#1877f2]',
-  },
-  gab: {
-    role: 'gab',
-    name: 'Gab Reyes',
-    initials: 'GR',
-    email: 'gab.reyes@proton.me',
-    avatarBg: 'bg-slate-800',
-  },
-};
+const GAB_ACCOUNT = deriveAccountFromEmail('gab.reyes@proton.me');
 
 type FeedEntry =
   | { kind: 'live'; post: FaceboolPost; suggestedForGab?: boolean }
@@ -186,18 +170,25 @@ function getInitials(name: string): string {
 }
 
 export default function FaceboolPage() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const state = useSyncState();
   const simNow = useSimulatedNow(1000);
   const simEnabled = state.events.simulatedTime.enabled;
-
   const urlRoleParam = searchParams.get('as');
-  const initialRole: ProfileRole = urlRoleParam === 'gab' ? 'gab' : 'paolo';
 
-  const [activeRole, setActiveRole] = useState<ProfileRole>(initialRole);
-  useGabPaoloPostNotifier(activeRole === 'gab');
-  const [loggedIn, setLoggedIn] = useState<boolean>(searchParams.get('login') !== '1');
-  const [loginEmail, setLoginEmail] = useState(PROFILES[initialRole].email);
+  const [account, setAccount] = useState<AppAccount | null>(() => {
+    if (urlRoleParam === 'gab') return GAB_ACCOUNT;
+    if (searchParams.get('login') === '1') return null;
+    const saved = loadFaceboolAccount();
+    if (saved) return saved;
+    if (urlRoleParam === 'paolo') return deriveAccountFromEmail('paolo.santos@gooble.com');
+    return null;
+  });
+  const isGabViewer = Boolean(account?.isGab);
+  useGabPaoloPostNotifier(isGabViewer);
+  const loggedIn = Boolean(account);
+  const [loginEmail, setLoginEmail] = useState(() => loadFaceboolAccount()?.email || '');
   const [loginPassword, setLoginPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -214,7 +205,9 @@ export default function FaceboolPage() {
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [ambientExtraComments, setAmbientExtraComments] = useState<Record<string, AmbientComment[]>>({});
 
-  const [activeThread, setActiveThread] = useState<MessengerThreadId>('parents');
+  const [activeThread, setActiveThread] = useState<MessengerThreadId>(() =>
+    account && !account.isPaolo ? 'staffGc' : 'parents',
+  );
   const [mobileChatOpen, setMobileChatOpen] = useState(true);
   const [messengerQuery, setMessengerQuery] = useState('');
   const [draftMessage, setDraftMessage] = useState('');
@@ -234,6 +227,7 @@ export default function FaceboolPage() {
   const lastGooblePingRef = useRef<number>(state.events.goobleAlert.pingedAt);
   const lastParentMsgCountRef = useRef<number>(Object.keys(state.facebool.messages.parents).length);
   const lastCoworkerMsgCountRef = useRef<number>(Object.keys(state.facebool.messages.coworker1).length);
+  const lastStaffGcMsgCountRef = useRef<number>(Object.keys(state.facebool.messages.staffGc || {}).length);
   const lastChatResetAtRef = useRef<number>(
     state.facebool.liveTyping.thread === '' && state.facebool.liveTyping.text === ''
       ? state.facebool.liveTyping.updatedAt
@@ -259,7 +253,7 @@ export default function FaceboolPage() {
   mobileChatOpenRef.current = mobileChatOpen;
   activeViewRef.current = activeView;
 
-  const profile = PROFILES[activeRole];
+  const profile = account || GAB_ACCOUNT;
 
   const clearScriptTimers = useCallback(() => {
     scriptTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -281,17 +275,14 @@ export default function FaceboolPage() {
 
   useEffect(() => {
     const param = searchParams.get('as');
-    if (param === 'paolo' || param === 'gab') {
-      setActiveRole(param);
-      setLoginEmail(PROFILES[param].email);
-      if (searchParams.get('login') !== '1') {
-        setLoggedIn(true);
-      }
-      if (param === 'gab') {
-        setActiveView('feed');
-      }
+    if (param === 'gab') {
+      setAccount(GAB_ACCOUNT);
+      setActiveView('feed');
+    } else if (param === 'paolo' && !account && searchParams.get('login') !== '1') {
+      const saved = loadFaceboolAccount();
+      setAccount(saved || deriveAccountFromEmail('paolo.santos@gooble.com'));
     }
-  }, [searchParams]);
+  }, [searchParams, account]);
 
   useEffect(() => {
     return () => {
@@ -334,7 +325,7 @@ export default function FaceboolPage() {
 
   const feedEntries = useMemo<FeedEntry[]>(() => {
     const ambientEntries: FeedEntry[] = AMBIENT_FEED_POSTS.map((post) => ({ kind: 'ambient', post }));
-    if (activeRole === 'paolo') {
+    if (!isGabViewer) {
       const liveEntries: FeedEntry[] = livePosts.map((post) => ({ kind: 'live', post }));
       return [...liveEntries, ...ambientEntries];
     }
@@ -352,7 +343,7 @@ export default function FaceboolPage() {
       suggestedForGab: true,
     }));
     return [...before, ...organicLiveEntries, ...after];
-  }, [activeRole, livePosts]);
+  }, [isGabViewer, livePosts]);
 
   const syncedParentMessages = useMemo(() => {
     return Object.values(state.facebool.messages.parents).sort((a, b) => a.timestamp - b.timestamp);
@@ -363,24 +354,26 @@ export default function FaceboolPage() {
       .filter(
         (m) =>
           !(
-            m.sender === 'paolo' &&
             localParentsMessages.some(
               (lm) =>
-                lm.sender === 'paolo' &&
+                lm.senderName.toLowerCase() === m.senderName.toLowerCase() &&
                 lm.text === m.text &&
                 Math.abs((lm.timestamp ?? 0) - m.timestamp) < 15000,
             )
           ),
       )
-      .map((m) => ({
-        id: m.id,
-        sender: m.sender,
-        senderName: m.senderName,
-        initials: m.sender === 'paolo' ? 'PS' : getInitials(m.senderName),
-        avatarBg: m.sender === 'paolo' ? 'bg-[#1877f2]' : 'bg-rose-500',
-        text: m.text,
-        timestamp: m.timestamp,
-      }));
+      .map((m) => {
+        const senderAcc = deriveAccountFromEmail(m.senderName);
+        return {
+          id: m.id,
+          sender: m.sender,
+          senderName: m.senderName,
+          initials: m.sender === 'paolo' ? 'PS' : getInitials(m.senderName),
+          avatarBg: m.sender === 'paolo' ? 'bg-[#1877f2]' : senderAcc.avatarBg,
+          text: m.text,
+          timestamp: m.timestamp,
+        };
+      });
     return [...localParentsMessages, ...extraSynced];
   }, [localParentsMessages, syncedParentMessages]);
 
@@ -389,26 +382,50 @@ export default function FaceboolPage() {
   }, [state.facebool.messages.coworker1]);
 
   const coworkerBubbles = useMemo<MessengerBubble[]>(() => {
-    return coworkerMessages.map((m) => ({
-      id: m.id,
-      sender: m.sender,
-      senderName: m.senderName,
-      initials: m.sender === 'paolo' ? 'PS' : getInitials(m.senderName),
-      avatarBg: m.sender === 'paolo' ? 'bg-[#1877f2]' : 'bg-indigo-600',
-      text: m.text,
-      timestamp: m.timestamp,
-    }));
+    return coworkerMessages.map((m) => {
+      const senderAcc = deriveAccountFromEmail(m.senderName);
+      return {
+        id: m.id,
+        sender: m.sender,
+        senderName: m.senderName,
+        initials: m.sender === 'paolo' ? 'PS' : getInitials(m.senderName),
+        avatarBg: m.sender === 'paolo' ? 'bg-[#1877f2]' : senderAcc.avatarBg,
+        text: m.text,
+        timestamp: m.timestamp,
+      };
+    });
   }, [coworkerMessages]);
+
+  const syncedStaffGcMessages = useMemo(() => {
+    return Object.values(state.facebool.messages.staffGc || {}).sort((a, b) => a.timestamp - b.timestamp);
+  }, [state.facebool.messages.staffGc]);
+
+  const combinedGcBubbles = useMemo<MessengerBubble[]>(() => {
+    const syncedBubbles: MessengerBubble[] = syncedStaffGcMessages.map((m) => {
+      const senderAcc = deriveAccountFromEmail(m.senderName);
+      return {
+        id: m.id,
+        sender: m.sender,
+        senderName: m.senderName,
+        initials: m.sender === 'paolo' ? 'PS' : getInitials(m.senderName),
+        avatarBg: m.sender === 'paolo' ? 'bg-[#1877f2]' : senderAcc.avatarBg,
+        text: m.text,
+        timestamp: m.timestamp,
+        urgent: m.text.includes('ILOVEYOU') || m.text.includes('[Shared Email'),
+      };
+    });
+    return [...gcMessages, ...syncedBubbles];
+  }, [gcMessages, syncedStaffGcMessages]);
 
   const activeMessages =
     activeThread === 'parents'
       ? parentBubbles
       : activeThread === 'staffGc'
-        ? gcMessages
+        ? combinedGcBubbles
         : coworkerBubbles;
 
   useEffect(() => {
-    if (activeRole !== 'paolo') return;
+    if (!account?.isPaolo) return;
     const pingedAt = state.events.goobleAlert.pingedAt;
     if (pingedAt > 0 && pingedAt !== lastGooblePingRef.current) {
       lastGooblePingRef.current = pingedAt;
@@ -421,19 +438,18 @@ export default function FaceboolPage() {
         variant: 'urgent',
       });
     }
-  }, [state.events.goobleAlert, activeRole]);
+  }, [state.events.goobleAlert, account]);
 
   useEffect(() => {
-    if (activeRole === 'paolo' && syncedParentMessages.length > lastParentMsgCountRef.current) {
+    if (account?.isPaolo && syncedParentMessages.length > lastParentMsgCountRef.current) {
       const latest = syncedParentMessages[syncedParentMessages.length - 1];
-      if (latest && latest.sender === 'other') {
+      if (latest && !isMessageFromAccount(latest.senderName, latest.sender, account)) {
         fireOsNotification({
           app: 'Facebool',
           title: latest.senderName,
           body: latest.text,
           variant: 'default',
           onClick: () => {
-            setLoggedIn(true);
             setActiveView('messenger');
             setActiveThread('parents');
             setMobileChatOpen(true);
@@ -443,12 +459,12 @@ export default function FaceboolPage() {
       }
     }
     lastParentMsgCountRef.current = syncedParentMessages.length;
-  }, [syncedParentMessages, activeRole]);
+  }, [syncedParentMessages, account]);
 
   useEffect(() => {
-    if (activeRole === 'paolo' && coworkerMessages.length > lastCoworkerMsgCountRef.current) {
+    if (account && !account.isGab && coworkerMessages.length > lastCoworkerMsgCountRef.current) {
       const latest = coworkerMessages[coworkerMessages.length - 1];
-      if (latest && latest.sender === 'other') {
+      if (latest && !isMessageFromAccount(latest.senderName, latest.sender, account)) {
         if (activeViewRef.current !== 'messenger' || activeThreadRef.current !== 'coworker1' || !mobileChatOpenRef.current) {
           setUnreadCounts((prev) => ({ ...prev, coworker1: prev.coworker1 + 1 }));
         }
@@ -458,7 +474,6 @@ export default function FaceboolPage() {
           body: latest.text,
           variant: 'urgent',
           onClick: () => {
-            setLoggedIn(true);
             setActiveView('messenger');
             setActiveThread('coworker1');
             setMobileChatOpen(true);
@@ -468,7 +483,31 @@ export default function FaceboolPage() {
       }
     }
     lastCoworkerMsgCountRef.current = coworkerMessages.length;
-  }, [coworkerMessages, activeRole]);
+  }, [coworkerMessages, account]);
+
+  useEffect(() => {
+    if (account && !account.isGab && syncedStaffGcMessages.length > lastStaffGcMsgCountRef.current) {
+      const latest = syncedStaffGcMessages[syncedStaffGcMessages.length - 1];
+      if (latest && !isMessageFromAccount(latest.senderName, latest.sender, account)) {
+        if (activeViewRef.current !== 'messenger' || activeThreadRef.current !== 'staffGc' || !mobileChatOpenRef.current) {
+          setUnreadCounts((prev) => ({ ...prev, staffGc: prev.staffGc + 1 }));
+        }
+        fireOsNotification({
+          app: 'Facebool',
+          title: `PRION Staff GC · ${latest.senderName}`,
+          body: latest.text,
+          variant: 'default',
+          onClick: () => {
+            setActiveView('messenger');
+            setActiveThread('staffGc');
+            setMobileChatOpen(true);
+            setUnreadCounts((prev) => ({ ...prev, staffGc: 0 }));
+          },
+        });
+      }
+    }
+    lastStaffGcMsgCountRef.current = syncedStaffGcMessages.length;
+  }, [syncedStaffGcMessages, account]);
 
   useEffect(() => {
     if (activeView === 'messenger') {
@@ -513,7 +552,6 @@ export default function FaceboolPage() {
               body: step.text,
               variant: 'urgent',
               onClick: () => {
-                setLoggedIn(true);
                 setActiveView('messenger');
                 setActiveThread('staffGc');
                 setMobileChatOpen(true);
@@ -546,14 +584,14 @@ export default function FaceboolPage() {
   }, []);
 
   useEffect(() => {
-    if (activeRole !== 'paolo') return;
+    if (!account || account.isGab) return;
     const lt = state.facebool.liveTyping;
     if (lt.thread === 'staffGc' && lt.text === '' && lt.updatedAt > 0 && lt.updatedAt !== lastGcFightAtRef.current) {
       lastGcFightAtRef.current = lt.updatedAt;
       if (!gcFightHydratedRef.current) return;
       triggerGcCascade(true);
     }
-  }, [activeRole, state.facebool.liveTyping, triggerGcCascade]);
+  }, [account, state.facebool.liveTyping, triggerGcCascade]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -572,14 +610,31 @@ export default function FaceboolPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [triggerGcCascade]);
 
-  const enterAsProfile = (role: ProfileRole) => {
-    setActiveRole(role);
-    setLoginEmail(PROFILES[role].email);
-    setLoggedIn(true);
-    if (role === 'gab') {
+  const handleFaceboolSignIn = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = normalizeEmailInput(loginEmail);
+    if (!cleaned) return;
+    const nextAcc = deriveAccountFromEmail(cleaned);
+    saveFaceboolAccount(nextAcc);
+    setAccount(nextAcc);
+    setLoginEmail(nextAcc.email);
+    setLoginPassword('');
+    if (nextAcc.isGab) {
       setActiveView('feed');
+      setSearchParams({ as: 'gab' }, { replace: true });
+    } else {
+      if (!nextAcc.isPaolo) {
+        setActiveThread('staffGc');
+      }
+      setSearchParams({}, { replace: true });
     }
-    setSearchParams({ as: role }, { replace: true });
+  };
+
+  const handleFaceboolLogout = () => {
+    clearFaceboolAccount();
+    setAccount(null);
+    setLoginPassword('');
+    setSearchParams({ login: '1' }, { replace: true });
   };
 
   const handlePhotoSelect = async (file: File | undefined) => {
@@ -612,13 +667,13 @@ export default function FaceboolPage() {
 
   const handlePublishPost = async (e: React.FormEvent) => {
     e.preventDefault();
-    if ((!caption.trim() && !previewPhoto) || publishing) return;
+    if (!account || (!caption.trim() && !previewPhoto) || publishing) return;
     setPublishing(true);
     try {
       const postId = await syncActions.addFaceboolPost({
-        author: 'Paolo Santos',
-        handle: 'paolo.santos.it',
-        avatarInitials: 'PS',
+        author: account.name,
+        handle: account.handle,
+        avatarInitials: account.initials,
         caption: caption.trim(),
         location: locationTag,
         privacy,
@@ -628,7 +683,9 @@ export default function FaceboolPage() {
       setCaption('');
       setPreviewPhoto(null);
       setOpenCommentsPostIds((prev) => ({ ...prev, [postId]: true }));
-      scheduleAutomatedEngagement(postId);
+      if (account.isPaolo) {
+        scheduleAutomatedEngagement(postId);
+      }
     } finally {
       setPublishing(false);
     }
@@ -693,10 +750,11 @@ export default function FaceboolPage() {
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
     const text = draftMessage.trim();
-    if (!text) return;
+    if (!text || !account) return;
 
     const nowTs = getSimulatedTimestamp();
     const label = getThreadTypingLabel(activeThread);
+    const senderTag: 'paolo' | 'other' = account.isPaolo ? 'paolo' : 'other';
     setDraftMessage('');
     void syncActions.setLiveTyping(label, '').catch(() => {});
 
@@ -705,18 +763,18 @@ export default function FaceboolPage() {
         ...prev,
         {
           id: `p-local-${nowTs}`,
-          sender: 'paolo',
-          senderName: 'Paolo Santos',
-          initials: 'PS',
-          avatarBg: 'bg-[#1877f2]',
+          sender: senderTag,
+          senderName: account.name,
+          initials: account.initials,
+          avatarBg: account.avatarBg,
           text,
           timestamp: nowTs,
           isNew: true,
         },
       ]);
-      void syncActions.sendFaceboolMessage('parents', 'paolo', 'Paolo Santos', text).catch(() => {});
+      void syncActions.sendFaceboolMessage('parents', senderTag, account.name, text).catch(() => {});
 
-      if (!parentsReplyFiredRef.current) {
+      if (account.isPaolo && !parentsReplyFiredRef.current) {
         parentsReplyFiredRef.current = true;
 
         const t1 = window.setTimeout(() => {
@@ -776,23 +834,11 @@ export default function FaceboolPage() {
     }
 
     if (activeThread === 'staffGc') {
-      setGcMessages((prev) => [
-        ...prev,
-        {
-          id: `gc-paolo-${nowTs}`,
-          sender: 'paolo',
-          senderName: 'Paolo Santos',
-          initials: 'PS',
-          avatarBg: 'bg-[#1877f2]',
-          text,
-          timestamp: nowTs,
-          isNew: true,
-        },
-      ]);
+      void syncActions.sendFaceboolMessage('staffGc', senderTag, account.name, text).catch(() => {});
       return;
     }
 
-    void syncActions.sendFaceboolMessage('coworker1', 'paolo', 'Paolo Santos', text).catch(() => {});
+    void syncActions.sendFaceboolMessage('coworker1', senderTag, account.name, text).catch(() => {});
   };
 
   const totalUnread = unreadCounts.parents + unreadCounts.staffGc + unreadCounts.coworker1;
@@ -823,13 +869,13 @@ export default function FaceboolPage() {
       subtitle: '142 members · Active now',
       initials: 'PR',
       avatarBg: 'bg-[#1877f2]',
-      messages: gcMessages,
+      messages: combinedGcBubbles,
     },
     {
       id: 'coworker1',
-      name: 'Marco Reyes',
+      name: account?.isPaolo ? 'Marco Reyes' : 'Coworker Chat',
       subtitle: 'Active now',
-      initials: 'MR',
+      initials: account?.isPaolo ? 'MR' : 'CC',
       avatarBg: 'bg-indigo-600',
       messages: coworkerBubbles,
     },
@@ -838,7 +884,8 @@ export default function FaceboolPage() {
   const activeThreadMeta =
     messengerThreads.find((t) => t.id === activeThread) || messengerThreads[0];
 
-  if (!loggedIn) {
+  if (!loggedIn || !account) {
+    const previewAcc = loginEmail.trim() ? deriveAccountFromEmail(loginEmail) : null;
     return (
       <div className="min-h-screen bg-[#f0f2f5] text-slate-900 flex flex-col justify-center items-center p-4">
         <NotificationManager theme="light" />
@@ -853,11 +900,7 @@ export default function FaceboolPage() {
           </div>
 
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const inferred: ProfileRole = loginEmail.toLowerCase().includes('gab') ? 'gab' : 'paolo';
-              enterAsProfile(inferred);
-            }}
+            onSubmit={handleFaceboolSignIn}
             className="bg-white rounded-2xl shadow-lg border border-slate-200 p-6 space-y-4"
           >
             <div>
@@ -866,15 +909,19 @@ export default function FaceboolPage() {
                 required
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="Email or phone number"
-                className="w-full min-h-[52px] rounded-xl border border-slate-300 px-4 text-base text-slate-900 focus:outline-none focus:border-[#1877f2]"
+                placeholder="Email (e.g. paolo@prion.inc or chris@prion.inc)"
+                className="w-full min-h-[52px] rounded-xl border border-slate-300 px-4 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#1877f2]"
               />
+              {previewAcc && (
+                <p className="text-xs text-slate-500 mt-1.5 px-1">
+                  Signing in as <span className="font-bold text-slate-800">{previewAcc.name}</span> ({previewAcc.email})
+                </p>
+              )}
             </div>
 
             <div className="relative">
               <input
                 type={showPassword ? 'text' : 'password'}
-                required
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 placeholder="Password"
@@ -978,7 +1025,7 @@ export default function FaceboolPage() {
             <span className="hidden xs:inline">Feed</span>
           </button>
 
-          {activeRole === 'paolo' && (
+          {!isGabViewer && (
             <button
               type="button"
               onClick={() => {
@@ -1002,12 +1049,21 @@ export default function FaceboolPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-1.5 pr-1">
+            <div className={`w-7 h-7 rounded-full ${account.avatarBg} text-white text-[11px] font-bold flex items-center justify-center`}>
+              {account.initials}
+            </div>
+            <span className="text-xs font-bold text-slate-700 max-w-[120px] truncate">
+              {account.name}
+            </span>
+          </div>
           <NotificationPermissionIcon />
           <button
             type="button"
-            onClick={() => setLoggedIn(false)}
-            title="Log out"
+            onClick={handleFaceboolLogout}
+            title="Log out / Switch account"
+            aria-label="Log out"
             className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
           >
             <LogOut className="w-4 h-4" />
@@ -1017,17 +1073,17 @@ export default function FaceboolPage() {
 
       {activeView === 'feed' ? (
         <main className="max-w-xl w-full mx-auto px-3 sm:px-4 py-4 space-y-4">
-          {activeRole === 'paolo' && (
+          {!isGabViewer && (
             <form
               onSubmit={handlePublishPost}
               className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3.5 shadow-xs"
             >
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-full bg-[#1877f2] text-white font-display font-bold flex items-center justify-center shrink-0">
-                  PS
+                <div className={`w-11 h-11 rounded-full ${account.avatarBg} text-white font-display font-bold flex items-center justify-center shrink-0`}>
+                  {account.initials}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-bold text-slate-900 text-base leading-tight">Paolo Santos</p>
+                  <p className="font-bold text-slate-900 text-base leading-tight">{account.name}</p>
                   <div className="flex flex-wrap items-center gap-2 mt-1">
                     <button
                       type="button"
@@ -1057,7 +1113,7 @@ export default function FaceboolPage() {
                 rows={2}
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
-                placeholder="What's on your mind, Paolo?"
+                placeholder={`What's on your mind, ${account.name.split(' ')[0]}?`}
                 className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-base text-slate-900 focus:outline-none focus:border-[#1877f2]"
               />
 
@@ -1495,7 +1551,7 @@ export default function FaceboolPage() {
                             }`}
                           >
                             {lastMsg
-                              ? lastMsg.sender === 'paolo'
+                              ? isMessageFromAccount(lastMsg.senderName, lastMsg.sender, account)
                                 ? `You: ${lastMsg.text}`
                                 : item.id === 'staffGc'
                                   ? `${lastMsg.senderName}: ${lastMsg.text}`
@@ -1574,7 +1630,7 @@ export default function FaceboolPage() {
                 </div>
               ) : (
                 activeMessages.map((msg) => {
-                  const isPaolo = msg.sender === 'paolo';
+                  const isMine = isMessageFromAccount(msg.senderName, msg.sender, account);
                   const timeText =
                     msg.timestamp !== undefined
                       ? formatSimTimestamp(msg.timestamp, simNow, simEnabled)
@@ -1582,11 +1638,11 @@ export default function FaceboolPage() {
                   return (
                     <div
                       key={msg.id}
-                      className={`flex items-end gap-2 ${isPaolo ? 'justify-end' : 'justify-start'} ${
+                      className={`flex items-end gap-2 ${isMine ? 'justify-end' : 'justify-start'} ${
                         msg.isNew ? 'animate-slide-down' : ''
                       }`}
                     >
-                      {!isPaolo && (
+                      {!isMine && (
                         <div
                           className={`w-8 h-8 rounded-full ${msg.avatarBg} text-white font-display font-bold text-xs flex items-center justify-center shrink-0 mb-5`}
                         >
@@ -1595,24 +1651,39 @@ export default function FaceboolPage() {
                       )}
                       <div
                         className={`flex flex-col max-w-[80%] sm:max-w-[70%] ${
-                          isPaolo ? 'items-end' : 'items-start'
+                          isMine ? 'items-end' : 'items-start'
                         }`}
                       >
-                        {!isPaolo && (
+                        {!isMine && (
                           <span className="text-xs font-semibold text-slate-500 mb-1 ml-1">
                             {msg.senderName}
                           </span>
                         )}
                         <div
-                          className={`rounded-2xl px-4 py-2.5 text-[16px] leading-snug ${
-                            isPaolo
+                          className={`rounded-2xl px-4 py-2.5 text-[16px] leading-snug whitespace-pre-wrap break-words ${
+                            isMine
                               ? 'bg-[#1877f2] text-white rounded-br-sm'
                               : msg.urgent
                                 ? 'bg-rose-50 border border-rose-200 text-slate-900 rounded-bl-sm'
                                 : 'bg-[#f0f2f5] text-slate-900 rounded-bl-sm'
                           }`}
                         >
-                          {msg.text}
+                          {msg.text.split(/(https?:\/\/\S+)/g).map((part, idx) =>
+                            part.startsWith('http://') || part.startsWith('https://') ? (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => navigate('/phish')}
+                                className={`underline font-mono text-sm break-all text-left ${
+                                  isMine ? 'text-blue-100 hover:text-white' : 'text-blue-600 hover:text-blue-800'
+                                }`}
+                              >
+                                {part}
+                              </button>
+                            ) : (
+                              <span key={idx}>{part}</span>
+                            ),
+                          )}
                         </div>
                         {timeText && (
                           <span className="text-[11px] text-slate-400 mt-1 mx-1 tabular-nums">

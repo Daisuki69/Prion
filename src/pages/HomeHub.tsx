@@ -27,8 +27,8 @@ const ROLE_CARDS = [
   },
   {
     to: '/hub/paolo',
-    title: 'Paolo',
-    subtitle: 'PRION internal portal and Facebool account',
+    title: 'Staff / User',
+    subtitle: 'PRION internal portal and Facebool (sign in with any email)',
     icon: UserRound,
     accent: 'text-zinc-200',
   },

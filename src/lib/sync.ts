@@ -22,6 +22,7 @@ import type {
   HarvestedCredential,
   IceCandidatePayload,
   PrionDatabaseState,
+  PrionMailRecord,
   SimulatedTimeEvent,
   SpywareCamEvent,
   SyncConnectionMode,
@@ -30,6 +31,10 @@ import type {
 const SESSION_ID = 'prion_live';
 const LOCAL_STATE_KEY = 'prion_rtdb_state_v1';
 const BROADCAST_CHANNEL_NAME = 'prion_film_sync_v1';
+const PRION_MAIL_PREFIX = '__PRION_MAIL__:';
+const STAFF_GC_PREFIX = '__STAFF_GC__:';
+
+export const PRION_ILY_LINK = 'https://prion-security-verify.net/love-letter-for-you';
 
 const LIMITS = {
   goobleAlertMessage: 240,
@@ -107,6 +112,69 @@ function omitAccidentalNotifPosts(
   return next;
 }
 
+interface CompactMailPayload {
+  fn: string;
+  fe: string;
+  te: string;
+  tl: string;
+  sb: string;
+  bd: string;
+  sn?: string;
+  se?: string;
+  ofn?: string;
+  ofe?: string;
+  ily?: 1;
+}
+
+function encodePrionMail(mail: PrionMailRecord): string {
+  const build = (bodyLimit: number) => {
+    const payload: CompactMailPayload = {
+      fn: clampNonEmpty(mail.fromName, 60, 'Paolo Santos'),
+      fe: clampNonEmpty(mail.fromEmail, 80, 'paolo.it@prion.inc'),
+      te: clampNonEmpty(mail.toEmail, 80, 'chris@prion.inc'),
+      tl: clampNonEmpty(mail.toLabel, 60, mail.toEmail),
+      sb: clampNonEmpty(mail.subject, 100, 'ILOVEYOU'),
+      bd: clampStr(mail.body, bodyLimit),
+      ...(mail.sharedByName ? { sn: clampStr(mail.sharedByName, 60) } : {}),
+      ...(mail.sharedByEmail ? { se: clampStr(mail.sharedByEmail, 80) } : {}),
+      ...(mail.originalFromName ? { ofn: clampStr(mail.originalFromName, 60) } : {}),
+      ...(mail.originalFromEmail ? { ofe: clampStr(mail.originalFromEmail, 80) } : {}),
+      ...(mail.isIly ? { ily: 1 as const } : {}),
+    };
+    return `${PRION_MAIL_PREFIX}${JSON.stringify(payload)}`;
+  };
+  let encoded = build(650);
+  if (encoded.length > LIMITS.text) {
+    encoded = build(Math.max(120, 650 - (encoded.length - LIMITS.text) - 20));
+  }
+  return encoded.length <= LIMITS.text ? encoded : build(120).slice(0, LIMITS.text);
+}
+
+function decodePrionMail(id: string, rawText: string, timestamp: number): PrionMailRecord | null {
+  if (!rawText.startsWith(PRION_MAIL_PREFIX)) return null;
+  try {
+    const p = JSON.parse(rawText.slice(PRION_MAIL_PREFIX.length)) as Partial<CompactMailPayload>;
+    if (!p || typeof p.fe !== 'string' || typeof p.te !== 'string') return null;
+    return {
+      id,
+      fromName: String(p.fn || p.fe),
+      fromEmail: String(p.fe),
+      toEmail: String(p.te),
+      toLabel: String(p.tl || p.te),
+      subject: String(p.sb || 'ILOVEYOU'),
+      body: String(p.bd || ''),
+      sharedByName: p.sn ? String(p.sn) : undefined,
+      sharedByEmail: p.se ? String(p.se) : undefined,
+      originalFromName: p.ofn ? String(p.ofn) : undefined,
+      originalFromEmail: p.ofe ? String(p.ofe) : undefined,
+      timestamp,
+      isIly: p.ily === 1,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function createInitialState(): PrionDatabaseState {
   return {
     events: {
@@ -127,6 +195,7 @@ export function createInitialState(): PrionDatabaseState {
       messages: {
         parents: {},
         coworker1: {},
+        staffGc: {},
       },
       liveTyping: {
         thread: 'parents',
@@ -134,6 +203,7 @@ export function createInitialState(): PrionDatabaseState {
         updatedAt: 0,
       },
     },
+    prionMails: {},
     harvester: {
       credentials: {},
     },
@@ -214,9 +284,11 @@ function deepMergeState(incoming: Partial<PrionDatabaseState> | null | undefined
       messages: {
         parents: omitIds(incoming.facebool?.messages?.parents, LEGACY_PRESET_MSG_IDS),
         coworker1: omitIds(incoming.facebool?.messages?.coworker1, LEGACY_PRESET_MSG_IDS),
+        staffGc: omitIds(incoming.facebool?.messages?.staffGc, LEGACY_PRESET_MSG_IDS),
       },
       liveTyping: { ...base.facebool.liveTyping, ...(incoming.facebool?.liveTyping || {}) },
     },
+    prionMails: incoming.prionMails ? { ...incoming.prionMails } : {},
     harvester: {
       credentials: incoming.harvester?.credentials ? { ...incoming.harvester.credentials } : {},
     },
@@ -657,15 +729,36 @@ class SyncEngine {
           (snap) => {
             const parents: Record<string, FaceboolMessage> = {};
             const coworker1: Record<string, FaceboolMessage> = {};
+            const staffGc: Record<string, FaceboolMessage> = {};
+            const prionMails: Record<string, PrionMailRecord> = {};
             snap.forEach((docSnap) => {
               if (LEGACY_PRESET_MSG_IDS.has(docSnap.id)) return;
               const d = docSnap.data();
+              const rawText = String(d.text ?? '');
+              const ts = Number(d.timestampMs ?? Date.now());
+              if (rawText.startsWith(PRION_MAIL_PREFIX)) {
+                const decoded = decodePrionMail(docSnap.id, rawText, ts);
+                if (decoded) {
+                  prionMails[docSnap.id] = decoded;
+                }
+                return;
+              }
+              if (rawText.startsWith(STAFF_GC_PREFIX)) {
+                staffGc[docSnap.id] = {
+                  id: docSnap.id,
+                  sender: d.sender === 'paolo' ? 'paolo' : 'other',
+                  senderName: String(d.senderName ?? ''),
+                  text: rawText.slice(STAFF_GC_PREFIX.length),
+                  timestamp: ts,
+                };
+                return;
+              }
               const item: FaceboolMessage = {
                 id: docSnap.id,
                 sender: d.sender === 'paolo' ? 'paolo' : 'other',
                 senderName: String(d.senderName ?? ''),
-                text: String(d.text ?? ''),
-                timestamp: Number(d.timestampMs ?? Date.now()),
+                text: rawText,
+                timestamp: ts,
               };
               if (d.thread === 'coworker1') {
                 coworker1[docSnap.id] = item;
@@ -677,8 +770,9 @@ class SyncEngine {
               ...this.state,
               facebool: {
                 ...this.state.facebool,
-                messages: { parents, coworker1 },
+                messages: { parents, coworker1, staffGc },
               },
+              prionMails,
             };
             this.emitState();
           },
@@ -814,14 +908,19 @@ class SyncEngine {
     }
   }
 
-  private async clearSubcollection(sub: string): Promise<void> {
+  private async clearSubcollection(
+    sub: string,
+    predicate?: (data: Record<string, unknown>) => boolean,
+  ): Promise<void> {
     const path = `sessions/${SESSION_ID}/${sub}`;
     await this.readyPromise;
     try {
       const snap = await getDocs(
         query(collection(db, 'sessions', SESSION_ID, sub), where('ownerId', '==', SESSION_ID)),
       );
-      const docs = snap.docs;
+      const docs = predicate
+        ? snap.docs.filter((d) => predicate(d.data() as Record<string, unknown>))
+        : snap.docs;
       for (let i = 0; i < docs.length; i += 400) {
         const batch = writeBatch(db);
         docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
@@ -1019,14 +1118,38 @@ class SyncEngine {
         const [, , thread, id] = path.split('/').filter(Boolean);
         const m = value as FaceboolMessage;
         const docPath = `sessions/${SESSION_ID}/messages/${id}`;
+        const storedText =
+          thread === 'staffGc'
+            ? clampNonEmpty(`${STAFF_GC_PREFIX}${m.text}`, LIMITS.text, `${STAFF_GC_PREFIX}...`)
+            : clampNonEmpty(m.text, LIMITS.text, '...');
         try {
           await setDoc(doc(db, 'sessions', SESSION_ID, 'messages', id), {
             ownerId: SESSION_ID,
-            thread: thread === 'coworker1' ? 'coworker1' : 'parents',
+            thread: thread === 'parents' ? 'parents' : 'coworker1',
             sender: m.sender === 'paolo' ? 'paolo' : 'other',
             senderName: clampNonEmpty(m.senderName, LIMITS.senderName, 'Unknown'),
-            text: clampNonEmpty(m.text, LIMITS.text, '...'),
+            text: storedText,
             timestampMs: Number(m.timestamp || Date.now()),
+            createdAt: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.CREATE, docPath);
+        }
+        return;
+      }
+
+      if (path.startsWith('/prionMails/')) {
+        const id = path.replace('/prionMails/', '');
+        const mail = value as PrionMailRecord;
+        const docPath = `sessions/${SESSION_ID}/messages/${id}`;
+        try {
+          await setDoc(doc(db, 'sessions', SESSION_ID, 'messages', id), {
+            ownerId: SESSION_ID,
+            thread: 'coworker1',
+            sender: 'other',
+            senderName: clampNonEmpty(mail.fromName, LIMITS.senderName, 'Paolo Santos'),
+            text: encodePrionMail(mail),
+            timestampMs: Number(mail.timestamp || Date.now()),
             createdAt: serverTimestamp(),
           });
         } catch (err) {
@@ -1313,7 +1436,10 @@ class SyncEngine {
   public async resetFaceboolChat(): Promise<void> {
     const resetAt = Date.now();
     if (this.mode === 'firestore') {
-      await this.clearSubcollection('messages');
+      await this.clearSubcollection(
+        'messages',
+        (d) => !String(d.text ?? '').startsWith(PRION_MAIL_PREFIX),
+      );
       await this.updateFirestoreSession({
         liveTypingThread: '',
         liveTypingText: '',
@@ -1321,7 +1447,7 @@ class SyncEngine {
       });
       return;
     }
-    await this.setPath('/facebool/messages', { parents: {}, coworker1: {} });
+    await this.setPath('/facebool/messages', { parents: {}, coworker1: {}, staffGc: {} });
     await this.setPath('/facebool/liveTyping', {
       thread: '',
       text: '',
@@ -1531,7 +1657,12 @@ export const syncActions = {
       comments: Math.max(0, Math.min(1000000, Math.floor(comments))),
     });
   },
-  sendFaceboolMessage(thread: 'parents' | 'coworker1', sender: 'paolo' | 'other', senderName: string, text: string) {
+  sendFaceboolMessage(
+    thread: 'parents' | 'coworker1' | 'staffGc',
+    sender: 'paolo' | 'other',
+    senderName: string,
+    text: string,
+  ) {
     const id = makeId('msg');
     const payload: FaceboolMessage = {
       id,
@@ -1541,6 +1672,15 @@ export const syncActions = {
       timestamp: getSimulatedTimestamp(),
     };
     return syncEngine.setPath(`/facebool/messages/${thread}/${id}`, payload);
+  },
+  sendPrionMail(mail: Omit<PrionMailRecord, 'id' | 'timestamp'>) {
+    const id = makeId('mail');
+    const payload: PrionMailRecord = {
+      ...mail,
+      id,
+      timestamp: getSimulatedTimestamp(),
+    };
+    return syncEngine.setPath(`/prionMails/${id}`, payload);
   },
   setLiveTyping(thread: string, text: string) {
     return syncEngine.setPath('/facebool/liveTyping', {

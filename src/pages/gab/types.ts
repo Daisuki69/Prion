@@ -2,6 +2,7 @@ export type GabSectionId =
   | 'camera'
   | 'messages'
   | 'phishing'
+  | 'ily'
   | 'osint'
   | 'buyer'
   | 'ai'

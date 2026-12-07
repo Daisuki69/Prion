@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Cpu,
   FileSpreadsheet,
+  Heart,
   LayoutGrid,
   MailWarning,
   Menu,
@@ -21,6 +22,7 @@ import { NotificationManager } from '../components/NotificationManager';
 import { playNotificationChime } from '../lib/audio';
 import { getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
 import { useGabPaoloPostNotifier } from '../lib/useGabPaoloPostNotifier';
+import { GabIlyMailView } from './gab/GabIlyMailView';
 import {
   GabAiView,
   GabBuyerView,
@@ -55,6 +57,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
       { id: 'camera', label: 'Camera', group: 'Spyware', icon: Camera },
       { id: 'messages', label: 'Messages', group: 'Spyware', icon: MessageSquare },
       { id: 'phishing', label: 'Phishing', group: 'Spyware', icon: MailWarning },
+      { id: 'ily', label: 'Email ILY', group: 'Spyware', icon: Heart },
     ],
   },
   {
@@ -80,6 +83,7 @@ const VALID_SECTIONS = new Set<GabSectionId>([
   'camera',
   'messages',
   'phishing',
+  'ily',
   'osint',
   'buyer',
   'ai',
@@ -789,6 +793,7 @@ export default function GabPage() {
               onSellCredential={handleExportAndSendBuyer}
             />
           )}
+          {activeSection === 'ily' && <GabIlyMailView />}
           {activeSection === 'osint' && (
             <GabOsintView
               breachQuery={breachQuery}

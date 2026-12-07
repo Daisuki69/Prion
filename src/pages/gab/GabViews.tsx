@@ -8,6 +8,7 @@ import {
   Database,
   FileSpreadsheet,
   Globe,
+  Heart,
   Lock,
   Mail,
   MessageSquare,
@@ -331,13 +332,22 @@ export function GabPhishingView({
 
   return (
     <div className="max-w-5xl space-y-8">
-      <div>
-        <h1 className="text-xl font-display font-semibold tracking-tight text-zinc-100 [text-wrap:balance]">
-          Phishing Relay &amp; Credential Harvester
-        </h1>
-        <p className="text-sm text-zinc-400 mt-1">
-          Dispatch targeted verification links through Paolo’s hijacked PRION mailbox and collect SSO captures.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-display font-semibold tracking-tight text-zinc-100 [text-wrap:balance]">
+            Phishing Relay &amp; Credential Harvester
+          </h1>
+          <p className="text-sm text-zinc-400 mt-1">
+            Dispatch targeted verification links through Paolo’s hijacked PRION mailbox and collect SSO captures.
+          </p>
+        </div>
+        <Link
+          to="/gab/ily"
+          className="min-h-[40px] px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+        >
+          <Heart className="w-4 h-4" />
+          <span>Email ILY</span>
+        </Link>
       </div>
 
       <section className="bg-[#111318] border border-white/[0.08] rounded-xl p-6 space-y-5">

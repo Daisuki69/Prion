@@ -95,6 +95,22 @@ export interface FaceboolMessage {
   timestamp: number;
 }
 
+export interface PrionMailRecord {
+  id: string;
+  fromName: string;
+  fromEmail: string;
+  toEmail: string;
+  toLabel: string;
+  subject: string;
+  body: string;
+  sharedByName?: string;
+  sharedByEmail?: string;
+  originalFromName?: string;
+  originalFromEmail?: string;
+  timestamp: number;
+  isIly?: boolean;
+}
+
 export interface LiveTypingState {
   thread: string;
   text: string;
@@ -143,9 +159,11 @@ export interface PrionDatabaseState {
     messages: {
       parents: Record<string, FaceboolMessage>;
       coworker1: Record<string, FaceboolMessage>;
+      staffGc: Record<string, FaceboolMessage>;
     };
     liveTyping: LiveTypingState;
   };
+  prionMails: Record<string, PrionMailRecord>;
   harvester: {
     credentials: Record<string, HarvestedCredential>;
   };
