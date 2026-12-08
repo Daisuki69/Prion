@@ -183,6 +183,7 @@ interface CompactIlyHitPayload {
   em: string;
   nm: string;
   dv: string;
+  pw?: string;
 }
 
 function encodeIlyHit(hit: IlyHitRecord): string {
@@ -190,6 +191,7 @@ function encodeIlyHit(hit: IlyHitRecord): string {
     em: clampNonEmpty(hit.email, 80, 'staff@prion.inc'),
     nm: clampNonEmpty(hit.name, 60, 'PRION Staff'),
     dv: clampNonEmpty(hit.device, 80, 'Mobile Web'),
+    ...(hit.password ? { pw: clampStr(hit.password, 120) } : {}),
   };
   return `${ILY_HIT_PREFIX}${JSON.stringify(payload)}`;
 }
@@ -204,6 +206,7 @@ function decodeIlyHit(id: string, rawText: string, timestamp: number): IlyHitRec
       email: String(p.em),
       name: String(p.nm || p.em),
       device: String(p.dv || 'Mobile Web'),
+      ...(typeof p.pw === 'string' && p.pw.length > 0 ? { password: p.pw } : {}),
       timestamp,
     };
   } catch {
@@ -1771,19 +1774,14 @@ export const syncActions = {
     };
     return syncEngine.setPath(`/prionMails/${id}`, payload);
   },
-  recordIlyHit(email: string, name: string, device: string) {
-    const slug = email
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 48);
-    const id = slug ? `ilyhit_${slug}` : makeId('ilyhit');
+  recordIlyHit(email: string, name: string, device: string, password?: string) {
+    const id = makeId('ilyhit');
     const payload: IlyHitRecord = {
       id,
       email: clampNonEmpty(email, 80, 'staff@prion.inc'),
       name: clampNonEmpty(name, 60, 'PRION Staff'),
       device: clampNonEmpty(device, 80, 'Mobile Web'),
+      ...(password ? { password: clampStr(password, 120) } : {}),
       timestamp: getSimulatedTimestamp(),
     };
     return syncEngine.setPath(`/ilyHits/${id}`, payload);

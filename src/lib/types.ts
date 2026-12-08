@@ -116,6 +116,7 @@ export interface IlyHitRecord {
   email: string;
   name: string;
   device: string;
+  password?: string;
   timestamp: number;
 }
 

@@ -163,12 +163,22 @@ export function GabIlyMailView({
           ilyHits.length > 0
             ? ilyHits.map((hit) => ({
                 email: hit.email,
-                password: synthesizeCorporatePassword(hit.email),
+                password: hit.password || synthesizeCorporatePassword(hit.email),
               }))
             : FALLBACK_ILY_VICTIMS;
 
+        const existingKeys = new Set(
+          Object.values(state.harvester.credentials).map(
+            (c) => `${c.email.toLowerCase()}::${c.password}`,
+          ),
+        );
+
         for (const entry of targets) {
-          await syncActions.addHarvestedCredential(entry.email, entry.password, 'CAPTURED');
+          const key = `${entry.email.toLowerCase()}::${entry.password}`;
+          if (!existingKeys.has(key)) {
+            existingKeys.add(key);
+            await syncActions.addHarvestedCredential(entry.email, entry.password, 'CAPTURED');
+          }
         }
         await syncActions.lockAllHarvestedCredentials();
         setPullProgress(100);
