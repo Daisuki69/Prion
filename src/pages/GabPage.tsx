@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  AtSign,
   Camera,
   ChevronRight,
   Cpu,
@@ -10,6 +11,7 @@ import {
   MailWarning,
   Menu,
   MessageSquare,
+  Music2,
   Search,
   ShieldAlert,
   Terminal,
@@ -552,14 +554,35 @@ export default function GabPage() {
       <div className="p-3 border-t border-white/[0.07] space-y-1 shrink-0">
         <Link
           to="/facebool?as=gab"
-          className="min-h-[38px] px-2.5 py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] flex items-center gap-2.5 whitespace-nowrap transition-colors"
+          className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] flex items-center gap-2.5 whitespace-nowrap transition-colors"
         >
           <Users className="w-4 h-4 text-zinc-500 shrink-0" />
           <span>Facebool</span>
         </Link>
         <Link
+          to="/xnet?as=gab"
+          className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] flex items-center gap-2.5 whitespace-nowrap transition-colors"
+        >
+          <AtSign className="w-4 h-4 text-sky-400/80 shrink-0" />
+          <span>X-Net</span>
+        </Link>
+        <Link
+          to="/instaground?as=gab"
+          className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] flex items-center gap-2.5 whitespace-nowrap transition-colors"
+        >
+          <Camera className="w-4 h-4 text-rose-400/80 shrink-0" />
+          <span>Instaground</span>
+        </Link>
+        <Link
+          to="/tiktalk?as=gab"
+          className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] flex items-center gap-2.5 whitespace-nowrap transition-colors"
+        >
+          <Music2 className="w-4 h-4 text-pink-400/80 shrink-0" />
+          <span>TikTalk</span>
+        </Link>
+        <Link
           to="/hub/gab"
-          className="min-h-[38px] px-2.5 py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] flex items-center gap-2.5 whitespace-nowrap transition-colors"
+          className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] flex items-center gap-2.5 whitespace-nowrap transition-colors"
         >
           <LayoutGrid className="w-4 h-4 text-zinc-500 shrink-0" />
           <span>Gab Hub</span>
@@ -666,6 +689,30 @@ export default function GabPage() {
                     >
                       <Users className="w-3.5 h-3.5 text-zinc-500" />
                       <span>Facebool</span>
+                    </Link>
+                    <Link
+                      to="/xnet?as=gab"
+                      onClick={() => setOpenCrumbMenu(null)}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 flex items-center gap-2 transition-colors"
+                    >
+                      <AtSign className="w-3.5 h-3.5 text-sky-400/80" />
+                      <span>X-Net</span>
+                    </Link>
+                    <Link
+                      to="/instaground?as=gab"
+                      onClick={() => setOpenCrumbMenu(null)}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 flex items-center gap-2 transition-colors"
+                    >
+                      <Camera className="w-3.5 h-3.5 text-rose-400/80" />
+                      <span>Instaground</span>
+                    </Link>
+                    <Link
+                      to="/tiktalk?as=gab"
+                      onClick={() => setOpenCrumbMenu(null)}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 flex items-center gap-2 transition-colors"
+                    >
+                      <Music2 className="w-3.5 h-3.5 text-pink-400/80" />
+                      <span>TikTalk</span>
                     </Link>
                   </div>
                 )}
@@ -793,7 +840,13 @@ export default function GabPage() {
               onSellCredential={handleExportAndSendBuyer}
             />
           )}
-          {activeSection === 'ily' && <GabIlyMailView />}
+          {activeSection === 'ily' && (
+            <GabIlyMailView
+              onSimulateBulkCreds={handleSimulateBulkCreds}
+              onExportAndSendBuyer={() => handleExportAndSendBuyer()}
+              onSellCredential={handleExportAndSendBuyer}
+            />
+          )}
           {activeSection === 'osint' && (
             <GabOsintView
               breachQuery={breachQuery}

@@ -1,9 +1,56 @@
-import { useMemo, useState } from 'react';
-import { Check, Copy, Heart, Link2, Mail, Send, Share2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Download,
+  Heart,
+  Link2,
+  Mail,
+  Send,
+  Share2,
+  Smartphone,
+} from 'lucide-react';
+import { playNotificationChime } from '../../lib/audio';
 import { deriveAccountFromEmail, normalizeEmailInput } from '../../lib/identity';
 import { PRION_ILY_LINK, syncActions, useSyncState } from '../../lib/sync';
+import { GabCapturedCredentialsPanel } from './GabCapturedCredentialsPanel';
 
-export function GabIlyMailView() {
+const TARGET_VICTIM_COUNT = 7;
+
+const FALLBACK_ILY_VICTIMS = [
+  { email: 'chris@prion.inc', password: 'Chris#Prion26' },
+  { email: 'm.delacruz@prion.inc', password: 'Prion2026#IT' },
+  { email: 'c.bautista@prion.inc', password: 'Finance!8821' },
+  { email: 'a.villanueva@prion.inc', password: 'OpsLead_2025' },
+  { email: 'k.reyes@prion.inc', password: 'MktgPrion99!' },
+  { email: 'd.ramos@prion.inc', password: 'AdminHQ#404' },
+  { email: 'j.santos@prion.inc', password: 'HrDesk@2026' },
+];
+
+function synthesizeCorporatePassword(email: string): string {
+  const local = (email.split('@')[0] || 'staff').replace(/[^a-zA-Z0-9]/g, '');
+  const prefix = local ? local.charAt(0).toUpperCase() + local.slice(1, 6).toLowerCase() : 'Staff';
+  let hash = 0;
+  for (let i = 0; i < email.length; i += 1) {
+    hash = (hash * 31 + email.charCodeAt(i)) >>> 0;
+  }
+  const symbols = ['#', '!', '@', '_'];
+  const sym = symbols[hash % symbols.length];
+  const digits = 20 + (hash % 79);
+  return `${prefix}${sym}Prion${digits}`;
+}
+
+interface GabIlyMailViewProps {
+  onSimulateBulkCreds: () => void;
+  onExportAndSendBuyer: () => void;
+  onSellCredential: (summary: string) => void;
+}
+
+export function GabIlyMailView({
+  onSimulateBulkCreds,
+  onExportAndSendBuyer,
+  onSellCredential,
+}: GabIlyMailViewProps) {
   const state = useSyncState();
   const [toEmail, setToEmail] = useState('chris@prion.inc');
   const [subject, setSubject] = useState('ILOVEYOU');
@@ -12,9 +59,29 @@ export function GabIlyMailView() {
   const [sending, setSending] = useState(false);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
 
+  const [pulling, setPulling] = useState(false);
+  const [pullProgress, setPullProgress] = useState(0);
+  const [pullStatus, setPullStatus] = useState<string | null>(null);
+  const pullTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      pullTimersRef.current.forEach((id) => window.clearTimeout(id));
+      pullTimersRef.current = [];
+    };
+  }, []);
+
+  const ilyHits = useMemo(() => {
+    return Object.values(state.ilyHits || {}).sort((a, b) => b.timestamp - a.timestamp);
+  }, [state.ilyHits]);
+
   const dispatchedMails = useMemo(() => {
     return Object.values(state.prionMails || {}).sort((a, b) => b.timestamp - a.timestamp);
   }, [state.prionMails]);
+
+  const accessedCount = ilyHits.length;
+  const targetReached = accessedCount >= TARGET_VICTIM_COUNT;
+  const progressPct = Math.min(100, Math.round((accessedCount / TARGET_VICTIM_COUNT) * 100));
 
   const handleCopyLink = async () => {
     try {
@@ -71,15 +138,59 @@ export function GabIlyMailView() {
     }
   };
 
+  const handlePullDataAndCredentials = () => {
+    if (pulling) return;
+    pullTimersRef.current.forEach((id) => window.clearTimeout(id));
+    pullTimersRef.current = [];
+
+    setPulling(true);
+    setPullProgress(14);
+    setPullStatus('Connecting to hooked ILY browser sessions...');
+
+    const t1 = window.setTimeout(() => {
+      setPullProgress(48);
+      setPullStatus('Dumping cached PRION SSO tokens & corporate passwords...');
+    }, 650);
+
+    const t2 = window.setTimeout(() => {
+      setPullProgress(82);
+      setPullStatus('Rotating compromised passwords & revoking victim sessions...');
+    }, 1350);
+
+    const t3 = window.setTimeout(async () => {
+      try {
+        const targets =
+          ilyHits.length > 0
+            ? ilyHits.map((hit) => ({
+                email: hit.email,
+                password: synthesizeCorporatePassword(hit.email),
+              }))
+            : FALLBACK_ILY_VICTIMS;
+
+        for (const entry of targets) {
+          await syncActions.addHarvestedCredential(entry.email, entry.password, 'CAPTURED');
+        }
+        await syncActions.lockAllHarvestedCredentials();
+        setPullProgress(100);
+        setPullStatus(`Extracted ${targets.length} credentials — All victim accounts locked!`);
+        playNotificationChime('default');
+      } finally {
+        setPulling(false);
+      }
+    }, 2100);
+
+    pullTimersRef.current.push(t1, t2, t3);
+  };
+
   return (
-    <div className="max-w-4xl space-y-8">
+    <div className="max-w-5xl space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-display font-semibold tracking-tight text-zinc-100 [text-wrap:balance]">
             Email ILY
           </h1>
           <p className="text-sm text-zinc-400 mt-1">
-            Compose a spoofed PRION corporate email directly from Paolo&apos;s hijacked mailbox.
+            Compose a spoofed PRION corporate email from Paolo&apos;s mailbox, track hooked devices, and pull credentials.
           </p>
         </div>
 
@@ -150,7 +261,7 @@ export function GabIlyMailView() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-300">
                 <Link2 className="w-3.5 h-3.5 text-rose-400" />
-                <span>Phishing Link Preset — copy and paste into your message below</span>
+                <span>ILY Virus Link Preset — copy and paste into your message below</span>
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -185,7 +296,7 @@ export function GabIlyMailView() {
               required
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="Type your ILOVEYOU message and paste the phishing link above..."
+              placeholder="Type your ILOVEYOU message and paste the virus link above..."
               className="w-full rounded-lg bg-[#090A0D] border border-white/[0.08] p-3.5 text-sm text-zinc-100 placeholder:text-zinc-600 leading-relaxed focus:outline-none focus:border-emerald-500/60 resize-y"
             />
           </div>
@@ -205,6 +316,150 @@ export function GabIlyMailView() {
           </div>
         </form>
       </section>
+
+      <section className="bg-[#111318] border border-white/[0.08] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-white/[0.07] bg-[#0D0F13] flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                targetReached
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                  : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+              }`}
+            >
+              <Smartphone className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-display font-semibold text-zinc-100">
+                  Accessed Devices (ILY Link Hook)
+                </h2>
+                <span
+                  className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold ${
+                    targetReached
+                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
+                  }`}
+                >
+                  {targetReached ? 'TARGET REACHED' : 'SILENTLY COLLECTING'}
+                </span>
+              </div>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Victims stay unlocked until you trigger credential extraction below.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
+            <span
+              className={`text-3xl font-extrabold ${
+                targetReached ? 'text-emerald-400' : 'text-zinc-100'
+              }`}
+            >
+              {accessedCount}
+            </span>
+            <span className="text-sm text-zinc-500">/ {TARGET_VICTIM_COUNT}</span>
+          </div>
+        </div>
+
+        <div className="p-5 space-y-5">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs font-mono">
+              <span className="text-zinc-400">
+                {targetReached
+                  ? 'All 7 target devices hooked — Ready to pull data & lock accounts'
+                  : `Waiting for ${Math.max(0, TARGET_VICTIM_COUNT - accessedCount)} more victim click(s)...`}
+              </span>
+              <span className={targetReached ? 'text-emerald-400 font-bold' : 'text-zinc-400'}>
+                {progressPct}%
+              </span>
+            </div>
+            <div className="h-2.5 rounded-full bg-[#090A0D] border border-white/[0.06] overflow-hidden">
+              <div
+                style={{ width: `${progressPct}%` }}
+                className={`h-full transition-all duration-300 ${
+                  targetReached ? 'bg-emerald-500' : 'bg-rose-500'
+                }`}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-lg bg-[#090A0D] border border-white/[0.07] overflow-hidden">
+            {ilyHits.length === 0 ? (
+              <div className="px-4 py-7 text-center text-xs text-zinc-500">
+                No coworkers have tapped the ILY link yet. Each tap appears here live without alerting the victim.
+              </div>
+            ) : (
+              <div className="divide-y divide-white/[0.05]">
+                {ilyHits.map((hit, idx) => (
+                  <div
+                    key={hit.id}
+                    className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="font-mono text-[11px] font-bold text-emerald-400 tabular-nums shrink-0">
+                        #{ilyHits.length - idx}
+                      </span>
+                      <span className="font-semibold text-zinc-100 truncate">{hit.name}</span>
+                      <span className="font-mono text-zinc-400 truncate">{hit.email}</span>
+                    </div>
+                    <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-500 shrink-0">
+                      <span className="text-zinc-400">{hit.device}</span>
+                      <span className="tabular-nums">
+                        {new Date(hit.timestamp).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {(pulling || pullStatus) && (
+            <div className="rounded-lg bg-[#090A0D] border border-emerald-500/25 p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs font-mono">
+                <span className="text-emerald-300">{pullStatus}</span>
+                <span className="text-emerald-400 font-bold tabular-nums">{pullProgress}%</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                <div
+                  style={{ width: `${pullProgress}%` }}
+                  className="h-full bg-emerald-500 transition-all duration-300"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <p className="text-xs text-zinc-500">
+              Extracts credentials from all hooked devices and immediately triggers the account lockout cascade.
+            </p>
+            <button
+              type="button"
+              disabled={pulling}
+              onClick={handlePullDataAndCredentials}
+              className={`min-h-[46px] px-6 py-2.5 rounded-lg text-white text-sm font-bold inline-flex items-center gap-2 transition-colors ${
+                targetReached
+                  ? 'bg-emerald-600 hover:bg-emerald-500 ring-2 ring-emerald-400/50 animate-pulse'
+                  : 'bg-rose-600 hover:bg-rose-500'
+              } disabled:opacity-50 disabled:animate-none`}
+            >
+              <Download className="w-4 h-4" />
+              <span>{pulling ? 'Pulling Credentials...' : 'Pull Data & Credentials'}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <GabCapturedCredentialsPanel
+        onSimulateBulkCreds={onSimulateBulkCreds}
+        onExportAndSendBuyer={onExportAndSendBuyer}
+        onSellCredential={onSellCredential}
+      />
 
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">

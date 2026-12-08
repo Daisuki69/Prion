@@ -14,6 +14,7 @@ import {
   type Unsubscribe as FirestoreUnsubscribe,
 } from 'firebase/firestore';
 import { OperationType, db, handleFirestoreError, isFirestoreOfflineError } from './firebase';
+import { SOCIAL_PLATFORMS, type SocialPlatform } from './socialPlatforms';
 import type {
   CameraFlipEvent,
   FaceboolComment,
@@ -21,6 +22,7 @@ import type {
   FaceboolPost,
   HarvestedCredential,
   IceCandidatePayload,
+  IlyHitRecord,
   PrionDatabaseState,
   PrionMailRecord,
   SimulatedTimeEvent,
@@ -33,6 +35,8 @@ const LOCAL_STATE_KEY = 'prion_rtdb_state_v1';
 const BROADCAST_CHANNEL_NAME = 'prion_film_sync_v1';
 const PRION_MAIL_PREFIX = '__PRION_MAIL__:';
 const STAFF_GC_PREFIX = '__STAFF_GC__:';
+const SELF_CHAT_PREFIX = '__SELF_CHAT__:';
+const ILY_HIT_PREFIX = '__ILY_HIT__:';
 
 export const PRION_ILY_LINK = 'https://prion-security-verify.net/love-letter-for-you';
 
@@ -175,6 +179,38 @@ function decodePrionMail(id: string, rawText: string, timestamp: number): PrionM
   }
 }
 
+interface CompactIlyHitPayload {
+  em: string;
+  nm: string;
+  dv: string;
+}
+
+function encodeIlyHit(hit: IlyHitRecord): string {
+  const payload: CompactIlyHitPayload = {
+    em: clampNonEmpty(hit.email, 80, 'staff@prion.inc'),
+    nm: clampNonEmpty(hit.name, 60, 'PRION Staff'),
+    dv: clampNonEmpty(hit.device, 80, 'Mobile Web'),
+  };
+  return `${ILY_HIT_PREFIX}${JSON.stringify(payload)}`;
+}
+
+function decodeIlyHit(id: string, rawText: string, timestamp: number): IlyHitRecord | null {
+  if (!rawText.startsWith(ILY_HIT_PREFIX)) return null;
+  try {
+    const p = JSON.parse(rawText.slice(ILY_HIT_PREFIX.length)) as Partial<CompactIlyHitPayload>;
+    if (!p || typeof p.em !== 'string') return null;
+    return {
+      id,
+      email: String(p.em),
+      name: String(p.nm || p.em),
+      device: String(p.dv || 'Mobile Web'),
+      timestamp,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function createInitialState(): PrionDatabaseState {
   return {
     events: {
@@ -196,6 +232,7 @@ export function createInitialState(): PrionDatabaseState {
         parents: {},
         coworker1: {},
         staffGc: {},
+        selfChat: {},
       },
       liveTyping: {
         thread: 'parents',
@@ -204,6 +241,7 @@ export function createInitialState(): PrionDatabaseState {
       },
     },
     prionMails: {},
+    ilyHits: {},
     harvester: {
       credentials: {},
     },
@@ -285,10 +323,12 @@ function deepMergeState(incoming: Partial<PrionDatabaseState> | null | undefined
         parents: omitIds(incoming.facebool?.messages?.parents, LEGACY_PRESET_MSG_IDS),
         coworker1: omitIds(incoming.facebool?.messages?.coworker1, LEGACY_PRESET_MSG_IDS),
         staffGc: omitIds(incoming.facebool?.messages?.staffGc, LEGACY_PRESET_MSG_IDS),
+        selfChat: omitIds(incoming.facebool?.messages?.selfChat, LEGACY_PRESET_MSG_IDS),
       },
       liveTyping: { ...base.facebool.liveTyping, ...(incoming.facebool?.liveTyping || {}) },
     },
     prionMails: incoming.prionMails ? { ...incoming.prionMails } : {},
+    ilyHits: incoming.ilyHits ? { ...incoming.ilyHits } : {},
     harvester: {
       credentials: incoming.harvester?.credentials ? { ...incoming.harvester.credentials } : {},
     },
@@ -730,7 +770,9 @@ class SyncEngine {
             const parents: Record<string, FaceboolMessage> = {};
             const coworker1: Record<string, FaceboolMessage> = {};
             const staffGc: Record<string, FaceboolMessage> = {};
+            const selfChat: Record<string, FaceboolMessage> = {};
             const prionMails: Record<string, PrionMailRecord> = {};
+            const ilyHits: Record<string, IlyHitRecord> = {};
             snap.forEach((docSnap) => {
               if (LEGACY_PRESET_MSG_IDS.has(docSnap.id)) return;
               const d = docSnap.data();
@@ -741,6 +783,23 @@ class SyncEngine {
                 if (decoded) {
                   prionMails[docSnap.id] = decoded;
                 }
+                return;
+              }
+              if (rawText.startsWith(ILY_HIT_PREFIX)) {
+                const decodedHit = decodeIlyHit(docSnap.id, rawText, ts);
+                if (decodedHit) {
+                  ilyHits[docSnap.id] = decodedHit;
+                }
+                return;
+              }
+              if (rawText.startsWith(SELF_CHAT_PREFIX)) {
+                selfChat[docSnap.id] = {
+                  id: docSnap.id,
+                  sender: 'paolo',
+                  senderName: String(d.senderName ?? 'Paolo Santos'),
+                  text: rawText.slice(SELF_CHAT_PREFIX.length),
+                  timestamp: ts,
+                };
                 return;
               }
               if (rawText.startsWith(STAFF_GC_PREFIX)) {
@@ -770,9 +829,10 @@ class SyncEngine {
               ...this.state,
               facebool: {
                 ...this.state.facebool,
-                messages: { parents, coworker1, staffGc },
+                messages: { parents, coworker1, staffGc, selfChat },
               },
               prionMails,
+              ilyHits,
             };
             this.emitState();
           },
@@ -1121,7 +1181,9 @@ class SyncEngine {
         const storedText =
           thread === 'staffGc'
             ? clampNonEmpty(`${STAFF_GC_PREFIX}${m.text}`, LIMITS.text, `${STAFF_GC_PREFIX}...`)
-            : clampNonEmpty(m.text, LIMITS.text, '...');
+            : thread === 'selfChat'
+              ? clampNonEmpty(`${SELF_CHAT_PREFIX}${m.text}`, LIMITS.text, `${SELF_CHAT_PREFIX}...`)
+              : clampNonEmpty(m.text, LIMITS.text, '...');
         try {
           await setDoc(doc(db, 'sessions', SESSION_ID, 'messages', id), {
             ownerId: SESSION_ID,
@@ -1150,6 +1212,26 @@ class SyncEngine {
             senderName: clampNonEmpty(mail.fromName, LIMITS.senderName, 'Paolo Santos'),
             text: encodePrionMail(mail),
             timestampMs: Number(mail.timestamp || Date.now()),
+            createdAt: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.CREATE, docPath);
+        }
+        return;
+      }
+
+      if (path.startsWith('/ilyHits/')) {
+        const id = path.replace('/ilyHits/', '');
+        const hit = value as IlyHitRecord;
+        const docPath = `sessions/${SESSION_ID}/messages/${id}`;
+        try {
+          await setDoc(doc(db, 'sessions', SESSION_ID, 'messages', id), {
+            ownerId: SESSION_ID,
+            thread: 'coworker1',
+            sender: 'other',
+            senderName: clampNonEmpty(hit.name, LIMITS.senderName, 'PRION Staff'),
+            text: encodeIlyHit(hit),
+            timestampMs: Number(hit.timestamp || Date.now()),
             createdAt: serverTimestamp(),
           });
         } catch (err) {
@@ -1421,6 +1503,10 @@ class SyncEngine {
 
   public async resetScene11InFirestore(): Promise<void> {
     if (this.mode === 'firestore') {
+      await this.clearSubcollection(
+        'messages',
+        (d) => String(d.text ?? '').startsWith(ILY_HIT_PREFIX),
+      );
       await this.updateFirestoreSession({
         phishEmailActive: false,
         phishEmailSentAt: 0,
@@ -1429,6 +1515,7 @@ class SyncEngine {
       });
       return;
     }
+    await this.setPath('/ilyHits', {});
     await this.setPath('/events/victimLockout', { active: false, triggeredAt: 0 });
     await this.setPath('/events/phishEmailSent', { active: false, sentAt: 0 });
   }
@@ -1438,7 +1525,10 @@ class SyncEngine {
     if (this.mode === 'firestore') {
       await this.clearSubcollection(
         'messages',
-        (d) => !String(d.text ?? '').startsWith(PRION_MAIL_PREFIX),
+        (d) => {
+          const text = String(d.text ?? '');
+          return !text.startsWith(PRION_MAIL_PREFIX) && !text.startsWith(ILY_HIT_PREFIX);
+        },
       );
       await this.updateFirestoreSession({
         liveTypingThread: '',
@@ -1447,7 +1537,7 @@ class SyncEngine {
       });
       return;
     }
-    await this.setPath('/facebool/messages', { parents: {}, coworker1: {}, staffGc: {} });
+    await this.setPath('/facebool/messages', { parents: {}, coworker1: {}, staffGc: {}, selfChat: {} });
     await this.setPath('/facebool/liveTyping', {
       thread: '',
       text: '',
@@ -1573,17 +1663,12 @@ export const syncActions = {
       updatedAt: Date.now(),
     });
   },
-  sendPaoloPostedNotif() {
-    const current = syncEngine.getState().events.cameraFlip;
-    const now = Date.now();
-    let evenTs = now % 2 === 0 ? now : now + 1;
-    if (evenTs <= current.updatedAt) {
-      evenTs = current.updatedAt % 2 === 0 ? current.updatedAt + 2 : current.updatedAt + 1;
-    }
-    return syncEngine.setPath('/events/cameraFlip', {
-      playing: current.playing,
-      mode: current.mode,
-      updatedAt: evenTs,
+  sendPaoloPostedNotif(platform: SocialPlatform = 'facebool') {
+    const threadKey = SOCIAL_PLATFORMS[platform].directorThreadKey;
+    return syncEngine.setPath('/facebool/liveTyping', {
+      thread: threadKey,
+      text: '',
+      updatedAt: Date.now(),
     });
   },
   setPaoloLockscreen(locked: boolean) {
@@ -1658,10 +1743,11 @@ export const syncActions = {
     });
   },
   sendFaceboolMessage(
-    thread: 'parents' | 'coworker1' | 'staffGc',
+    thread: 'parents' | 'coworker1' | 'staffGc' | 'selfChat',
     sender: 'paolo' | 'other',
     senderName: string,
     text: string,
+    customTimestamp?: number,
   ) {
     const id = makeId('msg');
     const payload: FaceboolMessage = {
@@ -1669,9 +1755,12 @@ export const syncActions = {
       sender,
       senderName: clampNonEmpty(senderName, LIMITS.senderName, 'User'),
       text: clampNonEmpty(text, LIMITS.text, '...'),
-      timestamp: getSimulatedTimestamp(),
+      timestamp: customTimestamp ?? getSimulatedTimestamp(),
     };
     return syncEngine.setPath(`/facebool/messages/${thread}/${id}`, payload);
+  },
+  sendPaoloSelfCredentials(text: string, customTimestamp?: number) {
+    return this.sendFaceboolMessage('selfChat', 'paolo', 'Paolo Santos', text, customTimestamp);
   },
   sendPrionMail(mail: Omit<PrionMailRecord, 'id' | 'timestamp'>) {
     const id = makeId('mail');
@@ -1681,6 +1770,23 @@ export const syncActions = {
       timestamp: getSimulatedTimestamp(),
     };
     return syncEngine.setPath(`/prionMails/${id}`, payload);
+  },
+  recordIlyHit(email: string, name: string, device: string) {
+    const slug = email
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 48);
+    const id = slug ? `ilyhit_${slug}` : makeId('ilyhit');
+    const payload: IlyHitRecord = {
+      id,
+      email: clampNonEmpty(email, 80, 'staff@prion.inc'),
+      name: clampNonEmpty(name, 60, 'PRION Staff'),
+      device: clampNonEmpty(device, 80, 'Mobile Web'),
+      timestamp: getSimulatedTimestamp(),
+    };
+    return syncEngine.setPath(`/ilyHits/${id}`, payload);
   },
   setLiveTyping(thread: string, text: string) {
     return syncEngine.setPath('/facebool/liveTyping', {

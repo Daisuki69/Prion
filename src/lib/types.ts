@@ -111,6 +111,14 @@ export interface PrionMailRecord {
   isIly?: boolean;
 }
 
+export interface IlyHitRecord {
+  id: string;
+  email: string;
+  name: string;
+  device: string;
+  timestamp: number;
+}
+
 export interface LiveTypingState {
   thread: string;
   text: string;
@@ -160,10 +168,12 @@ export interface PrionDatabaseState {
       parents: Record<string, FaceboolMessage>;
       coworker1: Record<string, FaceboolMessage>;
       staffGc: Record<string, FaceboolMessage>;
+      selfChat: Record<string, FaceboolMessage>;
     };
     liveTyping: LiveTypingState;
   };
   prionMails: Record<string, PrionMailRecord>;
+  ilyHits: Record<string, IlyHitRecord>;
   harvester: {
     credentials: Record<string, HarvestedCredential>;
   };

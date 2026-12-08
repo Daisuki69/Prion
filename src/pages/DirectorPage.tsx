@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  AtSign,
   Calendar,
+  Camera,
   Clock,
   Download,
   Flame,
   Mail,
   MessageSquare,
   MonitorOff,
+  Music2,
   Power,
   Radio,
   RotateCcw,
@@ -22,6 +25,7 @@ import {
 } from 'lucide-react';
 import { FullscreenButton } from '../components/FullscreenToggle';
 import { type ChimeVariant, downloadChimeWav, playNotificationChime } from '../lib/audio';
+import { SOCIAL_PLATFORMS, type SocialPlatform } from '../lib/socialPlatforms';
 import { PRESET_SPYWARE_VIDEO_URL } from '../lib/spywareMedia';
 import { getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState, useSyncStatus } from '../lib/sync';
 
@@ -102,9 +106,9 @@ export default function DirectorPage() {
       );
     });
 
-  const handlePaoloPostedNotif = () =>
-    fire('Send Paolo Posted Notif (Gab)', async () => {
-      await syncActions.sendPaoloPostedNotif();
+  const handlePaoloPostedNotif = (platform: SocialPlatform) =>
+    fire(`Paolo Posted ${SOCIAL_PLATFORMS[platform].name} (Gab)`, async () => {
+      await syncActions.sendPaoloPostedNotif(platform);
     });
 
   const paoloScreenLocked = state.events.cameraFlip.playing;
@@ -439,11 +443,38 @@ export default function DirectorPage() {
 
             <button
               type="button"
-              onClick={handlePaoloPostedNotif}
+              onClick={() => handlePaoloPostedNotif('facebool')}
               className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
             >
               <MessageSquare className="w-5 h-5 shrink-0" />
-              <span className="text-sm leading-tight">Send Paolo Posted Notif</span>
+              <span className="text-sm leading-tight">Paolo Posted Facebool</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handlePaoloPostedNotif('xnet')}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
+            >
+              <AtSign className="w-5 h-5 shrink-0 text-sky-400" />
+              <span className="text-sm leading-tight">Paolo Posted X-Net</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handlePaoloPostedNotif('instaground')}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
+            >
+              <Camera className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Paolo Posted Instaground</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handlePaoloPostedNotif('tiktalk')}
+              className="min-h-[60px] px-4 py-3.5 rounded-2xl bg-pink-600 hover:bg-pink-500 active:scale-[0.98] transition text-left flex items-center gap-3 text-white font-semibold"
+            >
+              <Music2 className="w-5 h-5 shrink-0" />
+              <span className="text-sm leading-tight">Paolo Posted TikTalk</span>
             </button>
 
             <button

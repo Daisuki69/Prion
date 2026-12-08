@@ -40,6 +40,7 @@ import {
   normalizeEmailInput,
   saveFaceboolAccount,
 } from '../lib/identity';
+import { parsePlatformHandle } from '../lib/socialPlatforms';
 import { compressImageFile, getSimulatedTimestamp, syncActions, useSimulatedNow, useSyncState } from '../lib/sync';
 import { useGabPaoloPostNotifier } from '../lib/useGabPaoloPostNotifier';
 import type { FaceboolComment, FaceboolPost } from '../lib/types';
@@ -50,7 +51,7 @@ type FeedEntry =
   | { kind: 'live'; post: FaceboolPost; suggestedForGab?: boolean }
   | { kind: 'ambient'; post: AmbientPost };
 
-type MessengerThreadId = 'parents' | 'staffGc' | 'coworker1';
+type MessengerThreadId = 'parents' | 'staffGc' | 'coworker1' | 'selfChat';
 
 interface MessengerBubble {
   id: string;
@@ -219,6 +220,7 @@ export default function FaceboolPage() {
     parents: 0,
     staffGc: 0,
     coworker1: 0,
+    selfChat: 0,
   });
   const [callState, setCallState] = useState<'idle' | 'ringing' | 'connected'>('idle');
   const [callSeconds, setCallSeconds] = useState(0);
@@ -228,6 +230,7 @@ export default function FaceboolPage() {
   const lastParentMsgCountRef = useRef<number>(Object.keys(state.facebool.messages.parents).length);
   const lastCoworkerMsgCountRef = useRef<number>(Object.keys(state.facebool.messages.coworker1).length);
   const lastStaffGcMsgCountRef = useRef<number>(Object.keys(state.facebool.messages.staffGc || {}).length);
+  const lastSelfChatMsgCountRef = useRef<number>(Object.keys(state.facebool.messages.selfChat || {}).length);
   const lastChatResetAtRef = useRef<number>(
     state.facebool.liveTyping.thread === '' && state.facebool.liveTyping.text === ''
       ? state.facebool.liveTyping.updatedAt
@@ -267,7 +270,7 @@ export default function FaceboolPage() {
     setLocalParentsMessages(INITIAL_PARENTS_MESSAGES);
     setGcMessages(INITIAL_GC_MESSAGES);
     setMamaTyping(false);
-    setUnreadCounts({ parents: 0, staffGc: 0, coworker1: 0 });
+    setUnreadCounts({ parents: 0, staffGc: 0, coworker1: 0, selfChat: 0 });
     setCallState('idle');
     setCallSeconds(0);
     setDraftMessage('');
@@ -309,7 +312,9 @@ export default function FaceboolPage() {
   }, [state.facebool.liveTyping, resetScriptedMessenger]);
 
   const livePosts = useMemo(() => {
-    return Object.values(state.facebool.posts).sort((a, b) => b.createdAt - a.createdAt);
+    return Object.values(state.facebool.posts)
+      .filter((p) => parsePlatformHandle(p.handle).platform === 'facebool')
+      .sort((a, b) => b.createdAt - a.createdAt);
   }, [state.facebool.posts]);
 
   const commentsByPostId = useMemo(() => {
@@ -417,12 +422,30 @@ export default function FaceboolPage() {
     return [...gcMessages, ...syncedBubbles];
   }, [gcMessages, syncedStaffGcMessages]);
 
+  const syncedSelfChatMessages = useMemo(() => {
+    return Object.values(state.facebool.messages.selfChat || {}).sort((a, b) => a.timestamp - b.timestamp);
+  }, [state.facebool.messages.selfChat]);
+
+  const selfChatBubbles = useMemo<MessengerBubble[]>(() => {
+    return syncedSelfChatMessages.map((m) => ({
+      id: m.id,
+      sender: 'paolo',
+      senderName: m.senderName || 'Paolo Santos',
+      initials: 'PS',
+      avatarBg: 'bg-[#1877f2]',
+      text: m.text,
+      timestamp: m.timestamp,
+    }));
+  }, [syncedSelfChatMessages]);
+
   const activeMessages =
     activeThread === 'parents'
       ? parentBubbles
       : activeThread === 'staffGc'
         ? combinedGcBubbles
-        : coworkerBubbles;
+        : activeThread === 'selfChat'
+          ? selfChatBubbles
+          : coworkerBubbles;
 
   useEffect(() => {
     if (!account?.isPaolo) return;
@@ -508,6 +531,19 @@ export default function FaceboolPage() {
     }
     lastStaffGcMsgCountRef.current = syncedStaffGcMessages.length;
   }, [syncedStaffGcMessages, account]);
+
+  useEffect(() => {
+    if (account?.isPaolo && syncedSelfChatMessages.length > lastSelfChatMsgCountRef.current) {
+      if (
+        activeViewRef.current !== 'messenger' ||
+        activeThreadRef.current !== 'selfChat' ||
+        !mobileChatOpenRef.current
+      ) {
+        setUnreadCounts((prev) => ({ ...prev, selfChat: prev.selfChat + 1 }));
+      }
+    }
+    lastSelfChatMsgCountRef.current = syncedSelfChatMessages.length;
+  }, [syncedSelfChatMessages, account]);
 
   useEffect(() => {
     if (activeView === 'messenger') {
@@ -733,6 +769,7 @@ export default function FaceboolPage() {
   const getThreadTypingLabel = (thread: MessengerThreadId): string => {
     if (thread === 'parents') return 'Mama & Papa';
     if (thread === 'staffGc') return 'PRION Inc. – All Staff GC';
+    if (thread === 'selfChat') return 'Paolo Santos (You)';
     return 'Marco Reyes';
   };
 
@@ -838,16 +875,33 @@ export default function FaceboolPage() {
       return;
     }
 
+    if (activeThread === 'selfChat') {
+      void syncActions.sendFaceboolMessage('selfChat', 'paolo', account.name, text).catch(() => {});
+      return;
+    }
+
     void syncActions.sendFaceboolMessage('coworker1', senderTag, account.name, text).catch(() => {});
   };
 
-  const totalUnread = unreadCounts.parents + unreadCounts.staffGc + unreadCounts.coworker1;
+  const totalUnread =
+    unreadCounts.parents + unreadCounts.staffGc + unreadCounts.coworker1 + unreadCounts.selfChat;
   const totalOtherUnread = totalUnread - unreadCounts[activeThread];
   const formattedCallDuration = `${String(Math.floor(callSeconds / 60)).padStart(2, '0')}:${String(
     callSeconds % 60,
   ).padStart(2, '0')}`;
 
-  const messengerThreads: Array<{
+  const selfChatThread = account?.isPaolo
+    ? {
+        id: 'selfChat' as MessengerThreadId,
+        name: 'Paolo Santos (You)',
+        subtitle: 'Message yourself · Private notes',
+        initials: 'PS',
+        avatarBg: 'bg-[#1877f2]',
+        messages: selfChatBubbles,
+      }
+    : null;
+
+  const baseMessengerThreads: Array<{
     id: MessengerThreadId;
     name: string;
     subtitle: string;
@@ -880,6 +934,12 @@ export default function FaceboolPage() {
       messages: coworkerBubbles,
     },
   ];
+
+  const messengerThreads = selfChatThread
+    ? selfChatBubbles.length > 0
+      ? [selfChatThread, ...baseMessengerThreads]
+      : [...baseMessengerThreads, selfChatThread]
+    : baseMessengerThreads;
 
   const activeThreadMeta =
     messengerThreads.find((t) => t.id === activeThread) || messengerThreads[0];
@@ -1660,7 +1720,11 @@ export default function FaceboolPage() {
                           </span>
                         )}
                         <div
-                          className={`rounded-2xl px-4 py-2.5 text-[16px] leading-snug whitespace-pre-wrap break-words ${
+                          className={`rounded-2xl px-4 py-2.5 leading-snug whitespace-pre-wrap break-words ${
+                            msg.text.startsWith('PRION STAFF LOGINS')
+                              ? 'font-mono text-xs sm:text-[13px] leading-relaxed'
+                              : 'text-[16px]'
+                          } ${
                             isMine
                               ? 'bg-[#1877f2] text-white rounded-br-sm'
                               : msg.urgent
@@ -1673,7 +1737,13 @@ export default function FaceboolPage() {
                               <button
                                 key={idx}
                                 type="button"
-                                onClick={() => navigate('/phish')}
+                                onClick={() =>
+                                  navigate(
+                                    part.includes('love-letter-for-you')
+                                      ? '/ily-link?from=facebool'
+                                      : '/phish',
+                                  )
+                                }
                                 className={`underline font-mono text-sm break-all text-left ${
                                   isMine ? 'text-blue-100 hover:text-white' : 'text-blue-600 hover:text-blue-800'
                                 }`}

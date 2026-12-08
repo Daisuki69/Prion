@@ -1,3 +1,5 @@
+import { SOCIAL_PLATFORMS, type SocialPlatform } from './socialPlatforms';
+
 export interface AppAccount {
   email: string;
   name: string;
@@ -190,4 +192,16 @@ export function saveFaceboolAccount(account: AppAccount): void {
 
 export function clearFaceboolAccount(): void {
   writeStoredAccount(FACEBOOL_ACCOUNT_KEY, null);
+}
+
+export function loadSocialAccount(platform: SocialPlatform): AppAccount | null {
+  return readStoredAccount(SOCIAL_PLATFORMS[platform].storageKey);
+}
+
+export function saveSocialAccount(platform: SocialPlatform, account: AppAccount): void {
+  writeStoredAccount(SOCIAL_PLATFORMS[platform].storageKey, account);
+}
+
+export function clearSocialAccount(platform: SocialPlatform): void {
+  writeStoredAccount(SOCIAL_PLATFORMS[platform].storageKey, null);
 }

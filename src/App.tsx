@@ -10,10 +10,14 @@ import FaceboolPage from './pages/FaceboolPage';
 import GabPage from './pages/GabPage';
 import GooblePage from './pages/GooblePage';
 import HomeHub from './pages/HomeHub';
+import IlyLinkPage from './pages/IlyLinkPage';
+import InstagroundPage from './pages/InstagroundPage';
 import NewsPage from './pages/NewsPage';
 import PhishPage from './pages/PhishPage';
 import PrionPage from './pages/PrionPage';
 import RoleHubPage from './pages/RoleHubPage';
+import TikTalkPage from './pages/TikTalkPage';
+import XNetPage from './pages/XNetPage';
 
 export default function App() {
   return (
@@ -32,7 +36,11 @@ export default function App() {
           <Route path="/director" element={<DirectorPage />} />
           <Route path="/prion" element={<PrionPage />} />
           <Route path="/phish" element={<PhishPage />} />
+          <Route path="/ily-link" element={<IlyLinkPage />} />
           <Route path="/facebool" element={<FaceboolPage />} />
+          <Route path="/xnet" element={<XNetPage />} />
+          <Route path="/instaground" element={<InstagroundPage />} />
+          <Route path="/tiktalk" element={<TikTalkPage />} />
           <Route path="/gooble" element={<GooblePage />} />
           <Route path="/gab" element={<GabPage />} />
           <Route path="/gab/:section" element={<GabPage />} />

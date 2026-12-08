@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, ShieldAlert, Mail, MessageCircle, X } from 'lucide-react';
+import { AtSign, Bell, Camera, Mail, MessageCircle, Music2, ShieldAlert, X } from 'lucide-react';
 import { playNotificationChime } from '../lib/audio';
 import { getSimulatedTimestamp } from '../lib/sync';
 
 export interface OsNotificationItem {
   id: string;
-  app: 'PRION Inc.' | 'Gooble Security' | 'Facebool' | 'System';
+  app:
+    | 'PRION Inc.'
+    | 'Gooble Security'
+    | 'Facebool'
+    | 'X-Net'
+    | 'Instaground'
+    | 'TikTalk'
+    | 'System';
   title: string;
   body: string;
   timeLabel?: string;
@@ -107,6 +114,27 @@ export function NotificationManager({ theme = 'light' }: { theme?: 'light' | 'da
       return (
         <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
           <MessageCircle className="w-5 h-5" />
+        </div>
+      );
+    }
+    if (app === 'X-Net') {
+      return (
+        <div className="w-10 h-10 rounded-xl bg-black border border-zinc-700 text-white flex items-center justify-center shrink-0">
+          <AtSign className="w-5 h-5 text-sky-400" />
+        </div>
+      );
+    }
+    if (app === 'Instaground') {
+      return (
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-fuchsia-600 text-white flex items-center justify-center shrink-0">
+          <Camera className="w-5 h-5" />
+        </div>
+      );
+    }
+    if (app === 'TikTalk') {
+      return (
+        <div className="w-10 h-10 rounded-xl bg-[#fe2c55] text-white flex items-center justify-center shrink-0">
+          <Music2 className="w-5 h-5" />
         </div>
       );
     }
