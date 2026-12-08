@@ -160,6 +160,19 @@
   animation: slide-down-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes scan-sweep {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(100vh);
+  }
+}
+
+.animate-scan-sweep {
+  animation: scan-sweep 2.6s linear infinite;
+}
+
 .animate-stamp {
   animation: stamp-slam 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -168,7 +181,8 @@
   .animate-marquee,
   .animate-radar,
   .animate-alarm,
-  .animate-glitch-shake {
+  .animate-glitch-shake,
+  .animate-scan-sweep {
     animation: none;
   }
 }

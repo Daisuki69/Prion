@@ -30,6 +30,7 @@ import {
   NotificationPermissionIcon,
   fireOsNotification,
 } from '../components/NotificationManager';
+import { VictimLockoutTakeover } from '../components/VictimLockoutTakeover';
 import { TicketDetailModal } from '../components/TicketDetailModal';
 import {
   type HelpdeskTicket,
@@ -217,17 +218,17 @@ export default function PrionPage() {
 
     const steps: Array<{ delay: number; title: string; body: string }> = [
       {
-        delay: 150,
+        delay: 120,
         title: 'PASSWORD CHANGED',
         body: 'Your PRION Inc. password was changed just now.',
       },
       {
-        delay: 1350,
+        delay: 900,
         title: 'UNAUTHORIZED LOGIN DETECTED',
         body: 'New session from Unknown Linux Device (VPN Proxy)',
       },
       {
-        delay: 2550,
+        delay: 1650,
         title: 'ACCOUNT LOCKED',
         body: 'Suspicious activity detected. Access suspended.',
       },
@@ -259,7 +260,7 @@ export default function PrionPage() {
 
     const lockOverlayId = window.setTimeout(() => {
       setSessionLockedOverlay(true);
-    }, 3650);
+    }, 2150);
     lockoutTimersRef.current.push(lockOverlayId);
   }, [clearLockoutTimers]);
 
@@ -1097,31 +1098,11 @@ export default function PrionPage() {
       <NotificationManager theme="light" />
 
       {sessionLockedOverlay && (
-        <div className="fixed inset-0 z-[80] bg-[#0f2942]/96 text-white flex flex-col items-center justify-center p-6 text-center">
-          <button
-            type="button"
-            onClick={handleResetVictimTake}
-            title="Reset take"
-            className="fixed top-4 right-4 w-10 h-10 rounded-lg bg-white/10 hover:bg-white/20 text-white/60 hover:text-white font-mono text-xs font-bold flex items-center justify-center"
-          >
-            R
-          </button>
-
-          <div className="w-20 h-20 rounded-2xl bg-red-600/20 border-2 border-red-500 flex items-center justify-center mb-6">
-            <Lock className="w-10 h-10 text-red-400" />
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-display font-extrabold tracking-tight text-white max-w-xl">
-            SESSION REVOKED — ACCOUNT LOCKED
-          </h1>
-          <p className="text-lg text-slate-200 mt-4 max-w-lg leading-relaxed">
-            Your PRION Inc. credentials were changed from an unrecognized device. Corporate workspace access has been suspended immediately.
-          </p>
-          <div className="mt-7 rounded-xl bg-red-950/70 border border-red-500/60 px-6 py-4 text-left max-w-md w-full space-y-1.5 font-mono text-sm">
-            <p className="text-red-300 font-bold">SECURITY INCIDENT CODE: PRN-LOCK-409</p>
-            <p className="text-slate-200">ORIGIN: Unknown Linux Device (VPN Proxy)</p>
-            <p className="text-slate-200">ACTION: Contact IT Security Desk immediately</p>
-          </div>
-        </div>
+        <VictimLockoutTakeover
+          key={syncState.events.victimLockout.triggeredAt || 'lockout'}
+          accountEmail={account?.email || 'staff@prion.inc'}
+          onResetTake={handleResetVictimTake}
+        />
       )}
 
       <header className="sticky top-0 z-30 bg-[#0f2942] text-white border-b border-slate-800">
